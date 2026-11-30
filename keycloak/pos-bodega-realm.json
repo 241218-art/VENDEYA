@@ -1,0 +1,35 @@
+{
+  "realm": "pos-bodega",
+  "enabled": true,
+  "displayName": "POS Bodega",
+  "roles": {
+    "realm": [
+      { "name": "ADMIN", "description": "Administra el negocio y sus catálogos" },
+      { "name": "VENDEDOR", "description": "Registra y consulta sus propias ventas" }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "pos-bodega-frontend",
+      "name": "POS Bodega Web",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": ["http://localhost:4200/*", "http://127.0.0.1:4200/*"],
+      "webOrigins": ["http://localhost:4200", "http://127.0.0.1:4200"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      }
+    }
+  ],
+  "defaultRoles": ["offline_access", "uma_authorization"],
+  "rememberMe": false,
+  "verifyEmail": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": true,
+  "registrationAllowed": false
+}

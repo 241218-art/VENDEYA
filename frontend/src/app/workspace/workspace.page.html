@@ -1,0 +1,481 @@
+@if (error()) {
+  <div class="alert alert-error" role="alert"><span>!</span>{{ error() }}</div>
+}
+@if (notice()) {
+  <div class="alert alert-success" role="status"><span>✓</span>{{ notice() }}</div>
+}
+@if (loading()) {
+  <div class="loading-card"><span class="spinner"></span> Cargando datos…</div>
+}
+
+@switch (section()) {
+  @case ('dashboard') {
+    <div class="page-heading">
+      <div><span class="eyebrow">VISTA GENERAL</span><h2>Resumen del negocio</h2><p>Indicadores actualizados desde tus ventas e inventario.</p></div>
+      <a class="button button-primary" routerLink="/pos">＋ Nueva venta</a>
+    </div>
+    <div class="metric-grid">
+      <article class="metric-card"><span class="metric-icon violet">↗</span><span class="metric-label">Ventas de hoy</span><strong>{{ dailyTotal | currency:'PEN':'symbol':'1.2-2' }}</strong><small>{{ todaySales().length }} operaciones registradas</small></article>
+      <article class="metric-card"><span class="metric-icon blue">▤</span><span class="metric-label">Productos activos</span><strong>{{ products().length }}</strong><small>En el catálogo</small></article>
+      <article class="metric-card"><span class="metric-icon amber">▥</span><span class="metric-label">Stock bajo</span><strong>{{ lowStockCount }}</strong><small>Productos por reponer</small></article>
+      <article class="metric-card"><span class="metric-icon green">▣</span><span class="metric-label">Ventas realizadas hoy</span><strong>{{ todaySales().length }}</strong><small>Comprobantes emitidos</small></article>
+    </div>
+    <div class="dashboard-grid">
+      <section class="panel">
+        <div class="panel-heading"><div><h3>Ventas recientes</h3><p>Últimos comprobantes registrados</p></div><a routerLink="/ventas" class="text-link">Ver todas →</a></div>
+        @if (sales().length) {
+          <div class="table-wrap"><table><thead><tr><th>Comprobante</th><th>Vendedor</th><th>Fecha</th><th>Estado</th><th class="align-right">Total</th></tr></thead><tbody>
+            @for (sale of sales().slice(0, 5); track sale.id) {
+              <tr><td class="strong">{{ sale.numeroComprobante }}</td><td>{{ sale.vendedor }}</td><td>{{ sale.fechaVenta | date:'short' }}</td><td><span class="badge" [class.badge-green]="sale.estado === 'COMPLETADA'" [class.badge-gray]="sale.estado !== 'COMPLETADA'">{{ sale.estado }}</span></td><td class="align-right strong">{{ sale.total | currency:'PEN':'symbol':'1.2-2' }}</td></tr>
+            }
+          </tbody></table></div>
+        } @else {
+          <div class="empty-state"><span class="empty-icon">↗</span><strong>Aún no hay ventas</strong><p>Registra la primera venta para ver actividad aquí.</p><a routerLink="/pos" class="button button-secondary">Ir al punto de venta</a></div>
+        }
+      </section>
+      <section class="panel stock-panel">
+        <div class="panel-heading"><div><h3>Atención de inventario</h3><p>Productos al nivel mínimo o por debajo</p></div><a routerLink="/inventario" class="text-link">Inventario →</a></div>
+        @for (item of inventory().filter(isLowStock).slice(0, 5); track item.productoId) {
+          <div class="stock-row"><span class="stock-avatar">{{ item.producto.slice(0, 1) }}</span><div class="stock-name"><strong>{{ item.producto }}</strong><small>{{ item.codigo }}</small></div><span class="stock-count">{{ item.stockActual }} <small>unid.</small></span></div>
+        } @empty {
+          <div class="empty-state compact"><span class="success-ring">✓</span><strong>Todo en orden</strong><p>No hay alertas de stock.</p></div>
+        }
+      </section>
+    </div>
+  }
+
+  @case ('categorias') {
+    <div class="categories-page">
+      <header class="categories-topbar">
+        <a class="categories-back" routerLink="/pos" aria-label="Volver al punto de venta"><span aria-hidden="true">‹</span></a>
+        <h2>Categorías</h2>
+        <span class="categories-count">{{ categories().length }}</span>
+      </header>
+      <main class="categories-content">
+        <section class="categories-summary" aria-label="Resumen de categorías">
+          <div><span>Categorías registradas</span><strong>{{ categories().length }}</strong></div>
+          <p>Organiza tus productos para encontrarlos fácilmente.</p>
+        </section>
+        <div class="categories-layout">
+          <section class="panel categories-list-panel">
+            <div class="panel-heading"><div><h3>Lista de categorías</h3><p>{{ categories().length }} registradas</p></div></div>
+            <div class="table-wrap categories-table-wrap"><table><thead><tr><th>Nombre</th><th>Descripción</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>
+              @for (category of categories(); track category.id) {
+                <tr><td data-label="Nombre" class="strong">{{ category.nombre }}</td><td data-label="Descripción">{{ category.descripcion || '—' }}</td><td data-label="Estado"><span class="badge" [class.badge-green]="category.activo" [class.badge-gray]="!category.activo">{{ category.activo ? 'Activa' : 'Inactiva' }}</span></td><td data-label="Acciones"><div class="action-row"><button type="button" class="small-action" (click)="editCategory(category)">Editar</button><button type="button" class="small-action" (click)="toggleCategory(category)">{{ category.activo ? 'Desactivar' : 'Activar' }}</button></div></td></tr>
+              } @empty { <tr><td colspan="4" class="table-empty">Todavía no hay categorías.</td></tr> }
+            </tbody></table></div>
+          </section>
+          <section class="panel form-panel categories-form-panel">
+            <div class="panel-heading"><div><h3>{{ editingCategoryId ? 'Editar categoría' : 'Nueva categoría' }}</h3><p>Los campos con * son obligatorios.</p></div></div>
+            <form (ngSubmit)="createCategory()" #categoryFormRef="ngForm" class="form-stack">
+              <label>Nombre *<input name="categoryName" [(ngModel)]="categoryForm.nombre" required maxlength="100" placeholder="Ej. Bebidas"></label>
+              <label>Descripción<textarea name="categoryDescription" [(ngModel)]="categoryForm.descripcion" maxlength="500" rows="3" placeholder="Descripción breve"></textarea></label>
+              <div class="form-actions"><button class="button button-primary" type="submit" [disabled]="categoryFormRef.invalid">{{ editingCategoryId ? 'Guardar cambios' : 'Crear categoría' }}</button>@if (editingCategoryId) { <button class="button button-secondary" type="button" (click)="cancelCategoryEdit()">Cancelar</button> }</div>
+            </form>
+          </section>
+        </div>
+      </main>
+    </div>
+  }
+
+  @case ('productos') {
+    <div class="products-page">
+      <div class="page-heading">
+        <div><span class="eyebrow">CATÁLOGO</span><h2>Productos</h2><p>Administra precios, códigos y categorías de tu bodega.</p></div>
+        <span class="count-pill"><span class="status-dot"></span>{{ products().length }} productos</span>
+      </div>
+
+      <section class="panel products-form-panel">
+        <div class="panel-heading">
+          <div><h3>{{ editingProductId ? 'Editar producto' : 'Nuevo producto' }}</h3><p>Completa los datos del catálogo. El stock se administra desde Inventario.</p></div>
+          @if (editingProductId) { <span class="products-editing">Modo edición</span> }
+        </div>
+        <form (ngSubmit)="createProduct()" #productFormRef="ngForm" class="product-form">
+          <label>Código *<input name="productCode" [(ngModel)]="productForm.codigo" required maxlength="50" placeholder="BOD-001"></label>
+          <label>Nombre *<input name="productName" [(ngModel)]="productForm.nombre" required maxlength="150" placeholder="Nombre del producto"></label>
+          <label>Código de barras<input name="barcode" [(ngModel)]="productForm.codigoBarras" maxlength="100" placeholder="Opcional"></label>
+          <label>Categoría *
+            <select name="productCategory" [(ngModel)]="productForm.categoriaId" required>
+              <option [ngValue]="0" disabled>Seleccionar…</option>
+              @for (category of categories(); track category.id) { <option [ngValue]="category.id">{{ category.nombre }}</option> }
+            </select>
+          </label>
+          <label>Precio de compra *<span class="products-currency-input"><span aria-hidden="true">S/</span><input name="buyPrice" type="number" min="0" step="0.01" [(ngModel)]="productForm.precioCompra" required></span></label>
+          <label>Precio de venta *<span class="products-currency-input"><span aria-hidden="true">S/</span><input name="sellPrice" type="number" min="0" step="0.01" [(ngModel)]="productForm.precioVenta" required></span></label>
+          <label>Stock mínimo<input name="minimumStock" type="number" min="0" step="0.001" [(ngModel)]="productForm.stockMinimo"></label>
+          <label>Descripción<input name="productDescription" [(ngModel)]="productForm.descripcion" maxlength="500" placeholder="Opcional"></label>
+          <div class="form-actions align-end">
+            <button class="button button-primary" type="submit" [disabled]="productFormRef.invalid || !categories().length">{{ editingProductId ? 'Guardar cambios' : 'Guardar producto' }}</button>
+            @if (editingProductId) { <button class="button button-secondary" type="button" (click)="cancelProductEdit()">Cancelar</button> }
+          </div>
+        </form>
+        @if (!categories().length) { <p class="inline-help">Primero crea una categoría para poder registrar productos. <a routerLink="/categorias">Crear categoría →</a></p> }
+      </section>
+
+      <section class="panel section-gap products-catalog-panel">
+        <div class="panel-heading products-catalog-heading">
+          <div><h3>Catálogo de productos</h3><p>Información vigente de cada producto</p></div>
+          <label class="products-search">
+            <span>Buscar catálogo</span>
+            <span class="products-search-input"><span aria-hidden="true">⌕</span><input class="search-input" [(ngModel)]="searchTerm" name="productSearch" placeholder="Nombre o código…" aria-label="Buscar productos por nombre o código"></span>
+          </label>
+        </div>
+        <div class="table-wrap products-table-wrap">
+          <table><thead><tr><th>Producto</th><th>Código</th><th>Categoría</th><th>Compra</th><th>Venta</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>
+            @for (product of filteredProducts; track product.id) {
+              <tr>
+                <td data-label="Producto"><span class="product-cell"><span class="product-avatar">{{ product.nombre.slice(0, 1) }}</span><strong>{{ product.nombre }}</strong></span></td>
+                <td data-label="Código">{{ product.codigo }}</td>
+                <td data-label="Categoría">{{ product.categoriaNombre }}</td>
+                <td data-label="Compra">{{ product.precioCompra | currency:'PEN':'symbol':'1.2-2' }}</td>
+                <td data-label="Venta" class="strong">{{ product.precioVenta | currency:'PEN':'symbol':'1.2-2' }}</td>
+                <td data-label="Estado"><span class="badge" [class.badge-green]="product.activo" [class.badge-gray]="!product.activo">{{ product.activo ? 'Activo' : 'Inactivo' }}</span></td>
+                <td data-label="Acciones"><div class="action-row"><button type="button" class="small-action" (click)="editProduct(product)">Editar</button><button type="button" class="small-action" (click)="toggleProduct(product)">{{ product.activo ? 'Desactivar' : 'Activar' }}</button></div></td>
+              </tr>
+            } @empty { <tr><td colspan="7" class="table-empty">No se encontraron productos.</td></tr> }
+          </tbody></table>
+        </div>
+      </section>
+    </div>
+  }
+
+  @case ('inventario') {
+    <div class="inventory-page">
+      <header class="inventory-topbar">
+        <a class="inventory-back" routerLink="/pos" aria-label="Volver al punto de venta"><span aria-hidden="true">‹</span></a>
+        <h2>Inventario</h2>
+        <span class="inventory-alert-count">{{ lowStockCount }} <span>alertas</span></span>
+      </header>
+      <main class="inventory-content">
+        <section class="inventory-summary" aria-label="Resumen de inventario">
+          <div><span>Control de existencias</span><strong>{{ lowStockCount }}</strong></div>
+          <p>Registra entradas y salidas con trazabilidad de movimientos.</p>
+        </section>
+        <section class="panel inventory-movement-panel">
+          <div class="panel-heading"><div><h3>Registrar movimiento</h3><p>El sistema guarda automáticamente el stock anterior y resultante.</p></div></div>
+          <form (ngSubmit)="registerMovement()" #movementRef="ngForm" class="movement-form">
+            <label>Producto *
+              <select name="movementProduct" [(ngModel)]="movementForm.productoId" required>
+                <option [ngValue]="0" disabled>Seleccionar…</option>
+                @for (product of products(); track product.id) { <option [ngValue]="product.id">{{ product.codigo }} · {{ product.nombre }}</option> }
+              </select>
+            </label>
+            <label>Movimiento *
+              <select name="movementType" [(ngModel)]="movementForm.tipo"><option value="ENTRADA">Entrada</option><option value="SALIDA">Salida</option></select>
+            </label>
+            <label>Cantidad *<input name="movementQuantity" type="number" min="0.001" step="0.001" [(ngModel)]="movementForm.cantidad" required></label>
+            <label>Motivo *<input name="movementReason" [(ngModel)]="movementForm.motivo" required maxlength="300" placeholder="Compra, merma, ajuste…"></label>
+            <button class="button button-primary align-end" type="submit" [disabled]="movementRef.invalid || !products().length">Registrar</button>
+          </form>
+        </section>
+        <section class="panel section-gap inventory-stock-panel">
+          <div class="panel-heading"><div><h3>Existencias actuales</h3><p>Stock actual comparado con el mínimo configurado</p></div></div>
+          <div class="table-wrap inventory-stock-table"><table><thead><tr><th>Producto</th><th>Código</th><th>Stock actual</th><th>Stock mínimo</th><th>Estado</th><th>Actualizado</th></tr></thead><tbody>
+            @for (item of inventory(); track item.productoId) {
+              <tr><td data-label="Producto" class="strong">{{ item.producto }}</td><td data-label="Código">{{ item.codigo }}</td><td data-label="Stock actual" class="strong">{{ item.stockActual }}</td><td data-label="Stock mínimo">{{ item.stockMinimo }}</td><td data-label="Estado"><span class="badge" [class.badge-red]="item.stockBajo" [class.badge-green]="!item.stockBajo">{{ item.stockBajo ? 'Reponer' : 'Disponible' }}</span></td><td data-label="Actualizado">{{ item.actualizadoEn | date:'short' }}</td></tr>
+            } @empty { <tr><td colspan="6" class="table-empty">No hay existencias. Registra productos primero.</td></tr> }
+          </tbody></table></div>
+        </section>
+        <section class="panel section-gap inventory-history-panel">
+          <div class="panel-heading"><div><h3>Historial de movimientos</h3><p>Auditoría de entradas, salidas y ventas recientes</p></div></div>
+          <div class="table-wrap inventory-history-table"><table><thead><tr><th>Fecha</th><th>Producto</th><th>Tipo</th><th>Cantidad</th><th>Stock anterior</th><th>Stock resultante</th><th>Motivo</th><th>Comprobante</th></tr></thead><tbody>
+            @for (movement of inventoryMovements().slice(0, 100); track movement.id) {
+              <tr><td data-label="Fecha">{{ movement.creadoEn | date:'short' }}</td><td data-label="Producto" class="strong">{{ movement.producto }}</td><td data-label="Tipo"><span class="badge" [class.badge-green]="movement.tipo === 'ENTRADA'" [class.badge-red]="movement.tipo === 'SALIDA'">{{ movement.tipo }}</span></td><td data-label="Cantidad">{{ movement.cantidad }}</td><td data-label="Stock anterior">{{ movement.stockAnterior }}</td><td data-label="Stock resultante">{{ movement.stockResultante }}</td><td data-label="Motivo">{{ movement.motivo }}</td><td data-label="Comprobante">{{ movement.ventaId ?? '—' }}</td></tr>
+            } @empty { <tr><td colspan="8" class="table-empty">Aún no hay movimientos de inventario.</td></tr> }
+          </tbody></table></div>
+        </section>
+      </main>
+    </div>
+  }
+
+  @case ('pos') {
+    <div class="pos-mobile">
+      <section class="pos-camera" aria-label="Escáner de productos">
+        @if (scannerOpen()) {
+          <video #scannerVideo class="scanner-video" autoplay muted playsinline aria-label="Vista de la cámara para escanear códigos"></video>
+          @if (scannerPaused()) {
+            <div class="pos-camera-paused" role="status">
+              <span aria-hidden="true">◩</span>
+              <strong>Cámara en pausa</strong>
+              <small>Presiona el botón para reactivar</small>
+            </div>
+          } @else {
+            <div class="pos-scan-frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+          }
+        } @else {
+          <div class="pos-camera-idle">
+            <span aria-hidden="true">▧</span>
+            <strong>Escanea tus productos</strong>
+            <small>Activa la cámara para comenzar</small>
+            <button type="button" class="button button-primary" (click)="startScanner()">Abrir cámara para escanear</button>
+          </div>
+        }
+
+        <div class="pos-camera-tools">
+          <details class="pos-sheet pos-menu-sheet" name="pos-sheets">
+            <summary class="pos-tool-button" aria-label="Abrir menú"><span class="pos-tool-open" aria-hidden="true">☰</span><span class="pos-tool-close" aria-hidden="true">×</span></summary>
+            <div class="pos-sheet-panel pos-menu-panel">
+              <div class="pos-sheet-heading"><span class="pos-sheet-grabber"></span><h2>Menú</h2><p>Accesos del punto de venta</p></div>
+              <a class="pos-menu-link" routerLink="/dashboard"><span>⌂</span><span><strong>Dashboard</strong><small>Resumen del negocio</small></span><b>›</b></a>
+              @if (canManageProducts()) {
+                <a class="pos-menu-link" routerLink="/productos"><span>▦</span><span><strong>Productos</strong><small>Administrar catálogo</small></span><b>›</b></a>
+                <a class="pos-menu-link" routerLink="/categorias"><span>▤</span><span><strong>Categorías</strong><small>Organizar el catálogo</small></span><b>›</b></a>
+                <a class="pos-menu-link" routerLink="/inventario"><span>▤</span><span><strong>Inventario</strong><small>Gestionar productos</small></span><b>›</b></a>
+              }
+              <a class="pos-menu-link" routerLink="/ventas"><span>◷</span><span><strong>Historial de ventas</strong><small>Ver ventas anteriores</small></span><b>›</b></a>
+              @if (canManageProducts()) {
+                <a class="pos-menu-link" routerLink="/metodos-pago"><span>◉</span><span><strong>Métodos de pago</strong><small>Administrar cobros</small></span><b>›</b></a>
+                <a class="pos-menu-link" routerLink="/vendedores"><span>♙</span><span><strong>Vendedores</strong><small>Gestionar equipo</small></span><b>›</b></a>
+                <a class="pos-menu-link" routerLink="/reportes"><span>▥</span><span><strong>Reportes</strong><small>Consultar resultados</small></span><b>›</b></a>
+                <a class="pos-menu-link" routerLink="/configuracion"><span>⚙</span><span><strong>Ajustes</strong><small>Configurar el negocio</small></span><b>›</b></a>
+              }
+            </div>
+          </details>
+
+          <details class="pos-sheet pos-catalog-sheet" name="pos-sheets">
+            <summary class="pos-tool-button" aria-label="Abrir catálogo"><span class="pos-tool-open" aria-hidden="true">▦</span><span class="pos-tool-close" aria-hidden="true">×</span></summary>
+            <div class="pos-sheet-panel pos-catalog-panel">
+              <div class="pos-sheet-heading"><span class="pos-sheet-grabber"></span><h2>Catálogo de productos</h2><p>Selecciona un producto para agregarlo a la orden.</p></div>
+              <input class="search-input search-wide" [(ngModel)]="searchTerm" name="posSearch" placeholder="⌕  Buscar producto…" aria-label="Buscar producto en el catálogo">
+              <div class="pos-products">
+                @for (product of filteredProducts; track product.id) {
+                  <button type="button" class="pos-product" (click)="addToCart(product)">
+                    <span class="pos-product-icon">{{ product.nombre.slice(0, 1) }}</span>
+                    <span class="pos-product-name"><strong>{{ product.nombre }}</strong><small>{{ product.codigo }}</small></span>
+                    <span class="pos-product-price">{{ product.precioVenta | currency:'PEN':'symbol':'1.2-2' }}<small>Agregar +</small></span>
+                  </button>
+                } @empty { <div class="table-empty">No hay productos disponibles o no coinciden con la búsqueda.</div> }
+              </div>
+            </div>
+          </details>
+
+          @if (scannerOpen()) {
+            <button type="button" class="pos-tool-button pos-pause-button" (click)="toggleScannerPause()" [disabled]="!scannerRunning()" [attr.aria-label]="scannerPaused() ? 'Reanudar cámara' : 'Pausar cámara'">
+              {{ scannerPaused() ? '▶' : 'Ⅱ' }}
+            </button>
+            @if (scannerCameras().length > 1) {
+              <label class="pos-camera-picker" aria-label="Cambiar cámara">
+                <span aria-hidden="true">⟳</span>
+                <select aria-label="Seleccionar cámara" [ngModel]="selectedCameraId()" (ngModelChange)="changeScannerCamera($event)">
+                  @for (camera of scannerCameras(); track camera.deviceId; let index = $index) {
+                    <option [value]="camera.deviceId">{{ camera.label || 'Cámara ' + (index + 1) }}</option>
+                  }
+                </select>
+              </label>
+            }
+            <button type="button" class="pos-tool-button pos-stop-button" (click)="stopScanner()" aria-label="Cerrar cámara">×</button>
+          }
+        </div>
+
+        @if (scannerOpen() && !scannerPaused()) { <div class="pos-camera-hint">Apunta al código de barras</div> }
+        @if (scannerMessage()) { <p class="scanner-message pos-scanner-message" role="status">{{ scannerMessage() }}</p> }
+        @if (unmatchedBarcode()) {
+          <div class="scanner-unmatched pos-scanner-unmatched" role="alert">
+            <span>No existe un producto activo con el código <strong>{{ unmatchedBarcode() }}</strong>.</span>
+            @if (canManageProducts()) {
+              <button type="button" class="small-action" (click)="registerScannedProduct()">Registrar producto</button>
+            } @else {
+              <span>Solicita al administrador que registre el producto.</span>
+            }
+          </div>
+        }
+        @if (scannerError()) { <p class="scanner-error pos-scanner-error" role="alert">{{ scannerError() }}</p> }
+      </section>
+
+      <section class="pos-order" aria-label="Artículos de la venta">
+        <header class="pos-order-heading">
+          <div class="pos-order-title">
+            <h2>Artículos</h2>
+            <span>{{ cart().length }} items</span>
+          </div>
+          <div class="pos-order-total"><small>TOTAL</small><strong>{{ cartTotal | currency:'PEN':'symbol':'1.2-2' }}</strong></div>
+          <button type="button" class="pos-clear-button" (click)="cart.set([])" [disabled]="!cart().length">Limpiar</button>
+        </header>
+
+        <div class="pos-cart-lines">
+          @for (line of cart(); track line.product.id) {
+            <article class="pos-cart-line">
+              <span class="pos-cart-thumb" aria-hidden="true">{{ line.product.nombre.slice(0, 1) }}</span>
+              <div class="pos-cart-product"><strong>{{ line.product.nombre }}</strong><small>{{ line.product.precioVenta | currency:'PEN':'symbol':'1.2-2' }}</small></div>
+              <div class="pos-quantity-control">
+                <button type="button" (click)="changeQuantity(line.product.id, line.quantity - 1)" [attr.aria-label]="'Disminuir cantidad de ' + line.product.nombre">−</button>
+                <span>{{ line.quantity }}</span>
+                <button type="button" (click)="changeQuantity(line.product.id, line.quantity + 1)" [disabled]="line.quantity >= stockFor(line.product.id)" [attr.aria-label]="'Aumentar cantidad de ' + line.product.nombre">+</button>
+              </div>
+              <strong class="pos-line-subtotal">{{ line.product.precioVenta * line.quantity | currency:'PEN':'symbol':'1.2-2' }}</strong>
+            </article>
+          } @empty {
+            <div class="pos-cart-empty"><span aria-hidden="true">▢</span><strong>Lista vacía</strong><p>Los productos escaneados con la cámara aparecerán en esta lista.</p></div>
+          }
+        </div>
+
+        <details class="pos-sheet pos-review-sheet" name="pos-sheets">
+          <summary class="pos-review-button" [class.is-empty]="!cart().length">
+            <span class="pos-review-open-label">▤ <span>Revisar Orden</span></span>
+            <span class="pos-review-close-label" aria-label="Cerrar revisión">×</span>
+          </summary>
+          <div class="pos-sheet-panel pos-review-panel">
+            <div class="pos-sheet-heading"><span class="pos-sheet-grabber"></span><h2>Revisar Orden</h2><p>Confirma los datos antes de cobrar.</p></div>
+            <div class="pos-review-lines">
+              @for (line of cart(); track line.product.id) {
+                <div><span>{{ line.product.nombre }} ×{{ line.quantity }}</span><strong>{{ line.product.precioVenta * line.quantity | currency:'PEN':'symbol':'1.2-2' }}</strong></div>
+              } @empty { <p>Agrega productos para continuar.</p> }
+            </div>
+            <label class="form-label">Vendedor
+              <select name="saleSeller" [(ngModel)]="selectedSellerId">
+                @for (seller of sellers(); track seller.id) { <option [ngValue]="seller.id">{{ seller.nombres }} {{ seller.apellidos }}</option> }
+              </select>
+            </label>
+            <div class="cart-summary">
+              <div><span>Subtotal</span><strong>{{ cartSubtotal | currency:'PEN':'symbol':'1.2-2' }}</strong></div>
+              <label><span>Descuento</span><input name="saleDiscount" type="number" min="0" [max]="cartSubtotal" step="0.01" [(ngModel)]="saleDiscount"></label>
+              <div class="total-row"><span>Total a cobrar</span><strong>{{ cartTotal | currency:'PEN':'symbol':'1.2-2' }}</strong></div>
+            </div>
+            <div class="payment-fields">
+              <label class="form-label">Método de pago
+                <select name="paymentMethod" [(ngModel)]="selectedPaymentMethodId">
+                  @for (method of paymentMethods(); track method.id) { <option [ngValue]="method.id">{{ method.nombre }}</option> }
+                </select>
+              </label>
+              @if (requiresPaymentReference()) {
+                <label class="form-label">Referencia de pago<input name="paymentReference" [(ngModel)]="paymentReference" placeholder="Código de operación"></label>
+              }
+            </div>
+            @if (!sellers().length) { <p class="inline-help">Registra un vendedor antes de cobrar. <a routerLink="/vendedores">Crear vendedor →</a></p> }
+            <button class="button button-primary checkout-button" type="button" (click)="completeSale()" [disabled]="!cart().length || !sellers().length || !paymentMethods().length">Cobrar {{ cartTotal | currency:'PEN':'symbol':'1.2-2' }}</button>
+          </div>
+        </details>
+      </section>
+    </div>
+  }
+
+  @case ('ventas') {
+    <div class="sales-page">
+      <header class="sales-topbar">
+        <a class="sales-back" routerLink="/pos" aria-label="Volver al punto de venta"><span aria-hidden="true">‹</span></a>
+        <h2>Ventas</h2>
+        <a class="sales-new-sale" routerLink="/pos">＋ <span>Nueva venta</span></a>
+      </header>
+
+      <main class="sales-content">
+        <section class="sales-summary" aria-label="Resumen del historial">
+          <div>
+            <span>Historial de ventas</span>
+            <strong>{{ sales().length }}</strong>
+          </div>
+          <p>{{ sales().length === 1 ? 'comprobante registrado' : 'comprobantes registrados' }}</p>
+        </section>
+
+        <section class="sales-list" aria-label="Ventas registradas">
+          @for (sale of sales(); track sale.id) {
+            <article class="sales-card">
+              <div class="sales-card-heading">
+                <div>
+                  <span class="sales-card-label">Comprobante</span>
+                  <strong class="sales-receipt">{{ sale.numeroComprobante }}</strong>
+                </div>
+                <span class="sales-status" [class.sales-status-completed]="sale.estado === 'COMPLETADA'" [class.sales-status-other]="sale.estado !== 'COMPLETADA'">{{ sale.estado }}</span>
+              </div>
+              <div class="sales-card-details">
+                <div><span>Fecha</span><strong>{{ sale.fechaVenta | date:'short' }}</strong></div>
+                <div><span>Vendedor</span><strong>{{ sale.vendedor }}</strong></div>
+                <div><span>Pago</span><strong>{{ paymentNames(sale) }}</strong></div>
+                <div class="sales-total"><span>Total</span><strong>{{ sale.total | currency:'PEN':'symbol':'1.2-2' }}</strong></div>
+              </div>
+              <div class="sales-actions">
+                <button type="button" class="sales-action sales-print" (click)="printReceipt(sale)">Imprimir</button>
+                @if (sale.estado === 'COMPLETADA') {
+                  <button type="button" class="sales-action sales-cancel" (click)="cancelSale(sale)">Anular</button>
+                }
+              </div>
+            </article>
+          } @empty {
+            <div class="sales-empty"><span aria-hidden="true">◷</span><strong>Todavía no hay ventas registradas</strong><p>Las operaciones aparecerán aquí al completar una venta.</p></div>
+          }
+        </section>
+      </main>
+    </div>
+  }
+
+  @case ('vendedores') {
+    <div class="page-heading"><div><span class="eyebrow">EQUIPO</span><h2>Vendedores</h2><p>Asocia cada vendedor con su identidad de Keycloak.</p></div></div>
+    <div class="content-grid">
+      <section class="panel">
+        <div class="panel-heading"><div><h3>Equipo registrado</h3><p>{{ sellers().length }} vendedores</p></div></div>
+        <div class="table-wrap"><table><thead><tr><th>Nombre</th><th>Correo</th><th>Identidad Keycloak</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>
+          @for (seller of sellers(); track seller.id) { <tr><td class="strong">{{ seller.nombres }} {{ seller.apellidos }}</td><td>{{ seller.correo }}</td><td class="code-cell">{{ seller.identidadKeycloak }}</td><td><span class="badge" [class.badge-green]="seller.activo" [class.badge-gray]="!seller.activo">{{ seller.activo ? 'Activo' : 'Inactivo' }}</span></td><td><button type="button" class="small-action" (click)="toggleSeller(seller)">{{ seller.activo ? 'Desactivar' : 'Activar' }}</button></td></tr> }
+          @empty { <tr><td colspan="5" class="table-empty">No se han registrado vendedores.</td></tr> }
+        </tbody></table></div>
+      </section>
+      <section class="panel form-panel">
+        <div class="panel-heading"><div><h3>Nuevo vendedor</h3><p>El identificador debe coincidir con el usuario del realm de Keycloak.</p></div></div>
+        <form (ngSubmit)="createSeller()" #sellerRef="ngForm" class="form-stack">
+          <label>Identidad Keycloak *<input name="sellerIdentity" [(ngModel)]="sellerForm.identidadKeycloak" required maxlength="100" placeholder="ID del usuario en el realm"></label>
+          <label>Nombres *<input name="sellerNames" [(ngModel)]="sellerForm.nombres" required maxlength="120"></label>
+          <label>Apellidos *<input name="sellerSurnames" [(ngModel)]="sellerForm.apellidos" required maxlength="120"></label>
+          <label>Correo *<input name="sellerEmail" type="email" [(ngModel)]="sellerForm.correo" required maxlength="254"></label>
+          <button class="button button-primary" type="submit" [disabled]="sellerRef.invalid">Registrar vendedor</button>
+        </form>
+      </section>
+    </div>
+  }
+
+  @case ('metodos-pago') {
+    <div class="page-heading"><div><span class="eyebrow">COBROS</span><h2>Métodos de pago</h2><p>Configura las opciones disponibles en caja y sus referencias.</p></div></div>
+    <div class="content-grid">
+      <section class="panel">
+        <div class="panel-heading"><div><h3>Métodos configurados</h3><p>{{ allPaymentMethods().length }} en total</p></div></div>
+        <div class="table-wrap"><table><thead><tr><th>Nombre</th><th>Referencia</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>
+          @for (method of allPaymentMethods(); track method.id) {
+            <tr><td class="strong">{{ method.nombre }}</td><td>{{ method.requiereReferencia ? 'Obligatoria' : 'No requerida' }}</td><td><span class="badge" [class.badge-green]="method.activo" [class.badge-gray]="!method.activo">{{ method.activo ? 'Activo' : 'Inactivo' }}</span></td><td><div class="action-row"><button type="button" class="small-action" (click)="editPaymentMethod(method)">Editar</button><button type="button" class="small-action" (click)="togglePaymentMethod(method)">{{ method.activo ? 'Desactivar' : 'Activar' }}</button></div></td></tr>
+          } @empty { <tr><td colspan="4" class="table-empty">No se han configurado métodos de pago.</td></tr> }
+        </tbody></table></div>
+      </section>
+      <section class="panel form-panel">
+        <div class="panel-heading"><div><h3>{{ editingPaymentMethodId ? 'Editar método' : 'Nuevo método' }}</h3><p>Tarjetas y transferencias pueden requerir referencia.</p></div></div>
+        <form (ngSubmit)="savePaymentMethod()" #paymentMethodRef="ngForm" class="form-stack">
+          <label>Nombre *<input name="paymentName" [(ngModel)]="paymentMethodForm.nombre" required maxlength="80" placeholder="Ej. Billetera móvil"></label>
+          <label class="checkbox-label"><input name="paymentReferenceRequired" type="checkbox" [(ngModel)]="paymentMethodForm.requiereReferencia">Solicitar referencia al cobrar</label>
+          <div class="form-actions"><button class="button button-primary" type="submit" [disabled]="paymentMethodRef.invalid">{{ editingPaymentMethodId ? 'Guardar cambios' : 'Crear método' }}</button>@if (editingPaymentMethodId) { <button class="button button-secondary" type="button" (click)="cancelPaymentEdit()">Cancelar</button> }</div>
+        </form>
+      </section>
+    </div>
+  }
+
+  @case ('reportes') {
+    <div class="page-heading"><div><span class="eyebrow">ANÁLISIS</span><h2>Reportes de ventas</h2><p>Revisa ingresos y comprobantes del período registrado.</p></div><div class="date-filter"><label>Desde<input type="date" name="reportStart" [(ngModel)]="reportStart"></label><label>Hasta<input type="date" name="reportEnd" [(ngModel)]="reportEnd"></label><button class="button button-secondary" type="button" (click)="refreshReport()">Aplicar</button></div></div>
+    <div class="metric-grid report-metrics">
+      <article class="metric-card"><span class="metric-label">Total completadas</span><strong>{{ report()?.cantidadCompletadas ?? 0 }}</strong><small>Ventas válidas en el período</small></article>
+      <article class="metric-card"><span class="metric-label">Ingresos registrados</span><strong>{{ report()?.totalIngresos ?? 0 | currency:'PEN':'symbol':'1.2-2' }}</strong><small>Sin contar ventas anuladas</small></article>
+      <article class="metric-card"><span class="metric-label">Anulaciones</span><strong>{{ report()?.cantidadAnuladas ?? 0 }}</strong><small>Con stock restituido</small></article>
+    </div>
+    <section class="panel">
+      <div class="panel-heading"><div><h3>Detalle de ventas</h3><p>El historial completo está disponible para impresión individual.</p></div></div>
+      <div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Comprobante</th><th>Vendedor</th><th>Estado</th><th class="align-right">Total</th></tr></thead><tbody>
+        @for (sale of report()?.ventas ?? []; track sale.id) { <tr><td>{{ sale.fechaVenta | date:'medium' }}</td><td class="strong">{{ sale.numeroComprobante }}</td><td>{{ sale.vendedor }}</td><td>{{ sale.estado }}</td><td class="align-right strong">{{ sale.total | currency:'PEN':'symbol':'1.2-2' }}</td></tr> }
+        @empty { <tr><td colspan="5" class="table-empty">No hay datos para reportar todavía.</td></tr> }
+      </tbody></table></div>
+    </section>
+  }
+
+  @case ('configuracion') {
+    <div class="page-heading"><div><span class="eyebrow">PREFERENCIAS</span><h2>Configuración</h2><p>Datos comerciales y preferencias para comprobantes.</p></div></div>
+    <section class="panel settings-panel">
+      <div class="panel-heading"><div><h3>Datos del negocio</h3><p>Esta información puede aparecer en los comprobantes impresos.</p></div></div>
+      <form class="settings-form" (ngSubmit)="saveConfiguration()" #settingsRef="ngForm">
+        <label>Nombre comercial *<input name="businessName" [(ngModel)]="settingsForm.nombre" required maxlength="150" placeholder="Nombre de la bodega"></label>
+        <label>Identificación fiscal<input name="taxId" [(ngModel)]="settingsForm.identificacionFiscal" maxlength="30" placeholder="RUC u otro identificador"></label>
+        <label>Teléfono<input name="businessPhone" [(ngModel)]="settingsForm.telefono" maxlength="30"></label>
+        <label>Correo<input name="businessEmail" type="email" [(ngModel)]="settingsForm.correo" maxlength="254"></label>
+        <label class="wide-field">Dirección<input name="businessAddress" [(ngModel)]="settingsForm.direccion" maxlength="300"></label>
+        <label>Moneda *
+          <select name="currency" [(ngModel)]="settingsForm.moneda" required>
+            <option value="PEN">PEN · Sol peruano</option><option value="USD">USD · Dólar</option><option value="EUR">EUR · Euro</option>
+          </select>
+        </label>
+        <div class="settings-actions"><button class="button button-primary" type="submit" [disabled]="settingsRef.invalid">Guardar configuración</button><button class="button button-secondary" type="button" (click)="printPage()">Vista de impresión</button></div>
+      </form>
+      <div class="info-note settings-note">La impresión física depende de la impresora configurada en el navegador o sistema operativo. Los comprobantes de venta se pueden imprimir desde el historial.</div>
+    </section>
+  }
+}

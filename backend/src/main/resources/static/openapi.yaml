@@ -1,0 +1,1088 @@
+openapi: 3.0.3
+info:
+  title: POS Bodega API
+  version: 1.0.0
+  description: Contrato HTTP del sistema POS Bodega.
+servers:
+  - url: ""
+security:
+  - bearerAuth: []
+tags:
+  - name: Categorias
+  - name: Productos
+  - name: Inventario
+  - name: Vendedores
+  - name: MetodosPago
+  - name: Ventas
+  - name: Dashboard
+  - name: Reportes
+  - name: Configuracion
+paths:
+  /api/categorias:
+    get:
+      tags: [Categorias]
+      operationId: listarCategorias
+      responses:
+        "200":
+          description: Categorías registradas
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Category"
+    post:
+      tags: [Categorias]
+      operationId: crearCategoria
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CategoryRequest"
+      responses:
+        "201":
+          description: Categoría creada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Category"
+        "400":
+          $ref: "#/components/responses/ApiError"
+        "409":
+          $ref: "#/components/responses/ApiError"
+  /api/categorias/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [Categorias]
+      operationId: buscarCategoria
+      responses:
+        "200":
+          description: Categoría encontrada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Category"
+        "404":
+          $ref: "#/components/responses/ApiError"
+    put:
+      tags: [Categorias]
+      operationId: actualizarCategoria
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CategoryRequest"
+      responses:
+        "200":
+          description: Categoría actualizada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Category"
+    patch:
+      tags: [Categorias]
+      operationId: actualizarCategoriaParcial
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CategoryPatch"
+      responses:
+        "200":
+          description: Categoría actualizada parcialmente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Category"
+    delete:
+      tags: [Categorias]
+      operationId: desactivarCategoria
+      responses:
+        "204":
+          description: Categoría desactivada
+  /api/productos:
+    get:
+      tags: [Productos]
+      operationId: listarProductos
+      responses:
+        "200":
+          description: Productos registrados
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Product"
+    post:
+      tags: [Productos]
+      operationId: crearProducto
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProductRequest"
+      responses:
+        "201":
+          description: Producto creado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Product"
+        "400":
+          $ref: "#/components/responses/ApiError"
+        "409":
+          $ref: "#/components/responses/ApiError"
+  /api/productos/codigo-barras:
+    get:
+      tags: [Productos]
+      operationId: buscarProductoPorCodigoBarras
+      parameters:
+        - name: codigoBarras
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+      responses:
+        "200":
+          description: Producto activo identificado por su código de barras
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Product"
+        "404":
+          $ref: "#/components/responses/ApiError"
+  /api/productos/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [Productos]
+      operationId: buscarProducto
+      responses:
+        "200":
+          description: Producto encontrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Product"
+        "404":
+          $ref: "#/components/responses/ApiError"
+    put:
+      tags: [Productos]
+      operationId: actualizarProducto
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProductRequest"
+      responses:
+        "200":
+          description: Producto actualizado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Product"
+    patch:
+      tags: [Productos]
+      operationId: actualizarProductoParcial
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProductPatch"
+      responses:
+        "200":
+          description: Producto actualizado parcialmente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Product"
+    delete:
+      tags: [Productos]
+      operationId: desactivarProducto
+      responses:
+        "204":
+          description: Producto desactivado
+  /api/inventario:
+    get:
+      tags: [Inventario]
+      operationId: listarInventario
+      responses:
+        "200":
+          description: Existencias actuales
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/InventoryItem"
+  /api/inventario/movimientos:
+    get:
+      tags: [Inventario]
+      operationId: listarMovimientosInventario
+      responses:
+        "200":
+          description: Historial de movimientos
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/InventoryMovement"
+    post:
+      tags: [Inventario]
+      operationId: registrarMovimientoInventario
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InventoryMovementRequest"
+      responses:
+        "200":
+          description: Movimiento registrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InventoryItem"
+        "409":
+          $ref: "#/components/responses/ApiError"
+  /api/vendedores:
+    get:
+      tags: [Vendedores]
+      operationId: listarVendedores
+      responses:
+        "200":
+          description: Vendedores
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Seller"
+    post:
+      tags: [Vendedores]
+      operationId: crearVendedor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SellerRequest"
+      responses:
+        "201":
+          description: Vendedor creado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Seller"
+  /api/vendedores/me:
+    get:
+      tags: [Vendedores]
+      operationId: obtenerVendedorActual
+      responses:
+        "200":
+          description: Vendedor asociado al token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Seller"
+        "404":
+          $ref: "#/components/responses/ApiError"
+  /api/vendedores/{id}/estado:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    patch:
+      tags: [Vendedores]
+      operationId: cambiarEstadoVendedor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [activo]
+              properties:
+                activo:
+                  type: boolean
+      responses:
+        "200":
+          description: Estado actualizado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Seller"
+  /api/metodos-pago:
+    get:
+      tags: [MetodosPago]
+      operationId: listarMetodosPago
+      responses:
+        "200":
+          description: Métodos de pago activos
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PaymentMethod"
+    post:
+      tags: [MetodosPago]
+      operationId: crearMetodoPago
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PaymentMethodRequest"
+      responses:
+        "201":
+          description: Método de pago creado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentMethod"
+  /api/metodos-pago/admin:
+    get:
+      tags: [MetodosPago]
+      operationId: listarTodosMetodosPago
+      responses:
+        "200":
+          description: Métodos de pago activos e inactivos
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PaymentMethod"
+  /api/metodos-pago/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    put:
+      tags: [MetodosPago]
+      operationId: actualizarMetodoPago
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PaymentMethodRequest"
+      responses:
+        "200":
+          description: Método actualizado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentMethod"
+  /api/metodos-pago/{id}/estado:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    patch:
+      tags: [MetodosPago]
+      operationId: cambiarEstadoMetodoPago
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [activo]
+              properties:
+                activo:
+                  type: boolean
+      responses:
+        "200":
+          description: Estado actualizado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentMethod"
+  /api/ventas:
+    get:
+      tags: [Ventas]
+      operationId: listarVentas
+      responses:
+        "200":
+          description: Ventas visibles para el usuario autenticado
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Sale"
+    post:
+      tags: [Ventas]
+      operationId: crearVenta
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaleRequest"
+      responses:
+        "201":
+          description: Venta registrada y stock actualizado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Sale"
+        "409":
+          $ref: "#/components/responses/ApiError"
+  /api/ventas/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [Ventas]
+      operationId: buscarVenta
+      responses:
+        "200":
+          description: Venta visible para el usuario autenticado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Sale"
+        "404":
+          $ref: "#/components/responses/ApiError"
+  /api/ventas/{id}/anulacion:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      tags: [Ventas]
+      operationId: anularVenta
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CancelSaleRequest"
+      responses:
+        "200":
+          description: Venta anulada y stock restituido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Sale"
+        "409":
+          $ref: "#/components/responses/ApiError"
+  /api/dashboard:
+    get:
+      tags: [Dashboard]
+      operationId: obtenerDashboard
+      responses:
+        "200":
+          description: Indicadores del negocio o del vendedor autenticado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Dashboard"
+  /api/reportes/ventas:
+    get:
+      tags: [Reportes]
+      operationId: obtenerReporteVentas
+      parameters:
+        - name: desde
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: hasta
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: Reporte de ventas por período
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SalesReport"
+  /api/configuracion/negocio:
+    get:
+      tags: [Configuracion]
+      operationId: obtenerConfiguracionNegocio
+      responses:
+        "200":
+          description: Configuración comercial
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BusinessConfiguration"
+        "404":
+          $ref: "#/components/responses/ApiError"
+    put:
+      tags: [Configuracion]
+      operationId: guardarConfiguracionNegocio
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BusinessConfiguration"
+      responses:
+        "200":
+          description: Configuración guardada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BusinessConfiguration"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+  responses:
+    ApiError:
+      description: Error de validación, autorización o regla de negocio
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+  schemas:
+    ApiError:
+      type: object
+      required: [timestamp, status, error, message, path, validationErrors]
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+        status:
+          type: integer
+        error:
+          type: string
+        message:
+          type: string
+        path:
+          type: string
+        validationErrors:
+          type: object
+          additionalProperties:
+            type: string
+    CategoryRequest:
+      type: object
+      required: [nombre]
+      properties:
+        nombre:
+          type: string
+          maxLength: 100
+        descripcion:
+          type: string
+          nullable: true
+          maxLength: 500
+    CategoryPatch:
+      type: object
+      properties:
+        nombre:
+          type: string
+          nullable: true
+          maxLength: 100
+        descripcion:
+          type: string
+          nullable: true
+          maxLength: 500
+        activo:
+          type: boolean
+          nullable: true
+    Category:
+      allOf:
+        - $ref: "#/components/schemas/CategoryRequest"
+        - type: object
+          required: [id, activo]
+          properties:
+            id:
+              type: integer
+              format: int64
+            activo:
+              type: boolean
+            creadoEn:
+              type: string
+              format: date-time
+              nullable: true
+            actualizadoEn:
+              type: string
+              format: date-time
+              nullable: true
+    ProductRequest:
+      type: object
+      required: [codigo, nombre, precioCompra, precioVenta, stockMinimo, categoriaId]
+      properties:
+        codigo:
+          type: string
+          maxLength: 50
+        codigoBarras:
+          type: string
+          nullable: true
+          maxLength: 100
+        nombre:
+          type: string
+          maxLength: 150
+        descripcion:
+          type: string
+          nullable: true
+          maxLength: 500
+        precioCompra:
+          type: number
+          format: double
+          minimum: 0
+        precioVenta:
+          type: number
+          format: double
+          minimum: 0
+        stockMinimo:
+          type: number
+          format: double
+          minimum: 0
+        categoriaId:
+          type: integer
+          format: int64
+    ProductPatch:
+      type: object
+      properties:
+        codigo:
+          type: string
+          nullable: true
+          maxLength: 50
+        codigoBarras:
+          type: string
+          nullable: true
+          maxLength: 100
+        nombre:
+          type: string
+          nullable: true
+          maxLength: 150
+        descripcion:
+          type: string
+          nullable: true
+          maxLength: 500
+        precioCompra:
+          type: number
+          format: double
+          nullable: true
+        precioVenta:
+          type: number
+          format: double
+          nullable: true
+        stockMinimo:
+          type: number
+          format: double
+          nullable: true
+        categoriaId:
+          type: integer
+          format: int64
+          nullable: true
+        activo:
+          type: boolean
+          nullable: true
+    Product:
+      allOf:
+        - $ref: "#/components/schemas/ProductRequest"
+        - type: object
+          required: [id, activo]
+          properties:
+            id:
+              type: integer
+              format: int64
+            categoriaNombre:
+              type: string
+            activo:
+              type: boolean
+            creadoEn:
+              type: string
+              format: date-time
+              nullable: true
+            actualizadoEn:
+              type: string
+              format: date-time
+              nullable: true
+    InventoryItem:
+      type: object
+      required: [productoId, codigo, producto, stockActual, stockMinimo, stockBajo]
+      properties:
+        productoId:
+          type: integer
+          format: int64
+        codigo:
+          type: string
+        producto:
+          type: string
+        stockActual:
+          type: number
+          format: double
+        stockMinimo:
+          type: number
+          format: double
+        stockBajo:
+          type: boolean
+        actualizadoEn:
+          type: string
+          format: date-time
+          nullable: true
+    InventoryMovementRequest:
+      type: object
+      required: [productoId, tipo, cantidad, motivo]
+      properties:
+        productoId:
+          type: integer
+          format: int64
+        tipo:
+          type: string
+          enum: [ENTRADA, SALIDA]
+        cantidad:
+          type: number
+          format: double
+          minimum: 0
+          exclusiveMinimum: true
+        motivo:
+          type: string
+          maxLength: 300
+    InventoryMovement:
+      type: object
+      required: [id, productoId, codigo, producto, tipo, cantidad, stockAnterior, stockResultante, motivo]
+      properties:
+        id:
+          type: integer
+          format: int64
+        productoId:
+          type: integer
+          format: int64
+        codigo:
+          type: string
+        producto:
+          type: string
+        tipo:
+          type: string
+        cantidad:
+          type: number
+          format: double
+        stockAnterior:
+          type: number
+          format: double
+        stockResultante:
+          type: number
+          format: double
+        motivo:
+          type: string
+        ventaId:
+          type: integer
+          format: int64
+          nullable: true
+        actorKeycloak:
+          type: string
+          nullable: true
+        creadoEn:
+          type: string
+          format: date-time
+          nullable: true
+    SellerRequest:
+      type: object
+      required: [identidadKeycloak, nombres, apellidos, correo]
+      properties:
+        identidadKeycloak:
+          type: string
+          maxLength: 100
+        nombres:
+          type: string
+          maxLength: 120
+        apellidos:
+          type: string
+          maxLength: 120
+        correo:
+          type: string
+          format: email
+          maxLength: 254
+    Seller:
+      allOf:
+        - $ref: "#/components/schemas/SellerRequest"
+        - type: object
+          required: [id, activo]
+          properties:
+            id:
+              type: integer
+              format: int64
+            activo:
+              type: boolean
+            creadoEn:
+              type: string
+              format: date-time
+              nullable: true
+    PaymentMethodRequest:
+      type: object
+      required: [nombre, requiereReferencia]
+      properties:
+        nombre:
+          type: string
+          maxLength: 80
+        requiereReferencia:
+          type: boolean
+    PaymentMethod:
+      allOf:
+        - $ref: "#/components/schemas/PaymentMethodRequest"
+        - type: object
+          required: [id, activo]
+          properties:
+            id:
+              type: integer
+              format: int64
+            activo:
+              type: boolean
+    SaleLineRequest:
+      type: object
+      required: [productoId, cantidad]
+      properties:
+        productoId:
+          type: integer
+          format: int64
+        cantidad:
+          type: number
+          format: double
+          minimum: 0
+          exclusiveMinimum: true
+    SalePaymentRequest:
+      type: object
+      required: [metodoPagoId, monto]
+      properties:
+        metodoPagoId:
+          type: integer
+          format: int64
+        monto:
+          type: number
+          format: double
+          minimum: 0
+          exclusiveMinimum: true
+        referencia:
+          type: string
+          nullable: true
+          maxLength: 120
+    SaleRequest:
+      type: object
+      required: [vendedorId, descuento, detalles, pagos]
+      properties:
+        vendedorId:
+          type: integer
+          format: int64
+        descuento:
+          type: number
+          format: double
+          minimum: 0
+        detalles:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/SaleLineRequest"
+        pagos:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/SalePaymentRequest"
+    SaleLine:
+      type: object
+      required: [codigo, producto, precioUnitario, cantidad, descuento, subtotal]
+      properties:
+        codigo:
+          type: string
+        producto:
+          type: string
+        precioUnitario:
+          type: number
+          format: double
+        cantidad:
+          type: number
+          format: double
+        descuento:
+          type: number
+          format: double
+        subtotal:
+          type: number
+          format: double
+    SalePayment:
+      type: object
+      required: [metodoPago, monto]
+      properties:
+        metodoPago:
+          type: string
+        monto:
+          type: number
+          format: double
+        referencia:
+          type: string
+          nullable: true
+    Sale:
+      type: object
+      required: [id, numeroComprobante, fechaVenta, vendedorId, vendedor, subtotal, descuento, impuesto, total, estado, detalles, pagos]
+      properties:
+        id:
+          type: integer
+          format: int64
+        numeroComprobante:
+          type: string
+        fechaVenta:
+          type: string
+          format: date-time
+        vendedorId:
+          type: integer
+          format: int64
+        vendedor:
+          type: string
+        subtotal:
+          type: number
+          format: double
+        descuento:
+          type: number
+          format: double
+        impuesto:
+          type: number
+          format: double
+        total:
+          type: number
+          format: double
+        estado:
+          type: string
+          enum: [COMPLETADA, ANULADA]
+        motivoAnulacion:
+          type: string
+          nullable: true
+        detalles:
+          type: array
+          items:
+            $ref: "#/components/schemas/SaleLine"
+        pagos:
+          type: array
+          items:
+            $ref: "#/components/schemas/SalePayment"
+    CancelSaleRequest:
+      type: object
+      required: [motivo]
+      properties:
+        motivo:
+          type: string
+          maxLength: 500
+    Dashboard:
+      type: object
+      required: [ventasHoy, cantidadVentasHoy, productosActivos, productosStockBajo, ventasRecientes]
+      properties:
+        ventasHoy:
+          type: number
+          format: double
+        cantidadVentasHoy:
+          type: integer
+          format: int64
+        productosActivos:
+          type: integer
+          format: int64
+        productosStockBajo:
+          type: integer
+          format: int64
+        ventasRecientes:
+          type: array
+          items:
+            $ref: "#/components/schemas/RecentSale"
+    RecentSale:
+      type: object
+      required: [id, numeroComprobante, fechaVenta, vendedor, total, estado]
+      properties:
+        id:
+          type: integer
+          format: int64
+        numeroComprobante:
+          type: string
+        fechaVenta:
+          type: string
+          format: date-time
+        vendedor:
+          type: string
+        total:
+          type: number
+          format: double
+        estado:
+          type: string
+    SalesReport:
+      type: object
+      required: [desde, hasta, cantidadCompletadas, cantidadAnuladas, totalIngresos, ventas]
+      properties:
+        desde:
+          type: string
+          format: date
+        hasta:
+          type: string
+          format: date
+        cantidadCompletadas:
+          type: integer
+          format: int64
+        cantidadAnuladas:
+          type: integer
+          format: int64
+        totalIngresos:
+          type: number
+          format: double
+        ventas:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReportSale"
+    ReportSale:
+      type: object
+      required: [id, numeroComprobante, vendedor, total, estado]
+      properties:
+        id:
+          type: integer
+          format: int64
+        numeroComprobante:
+          type: string
+        fechaVenta:
+          type: string
+          format: date-time
+        vendedor:
+          type: string
+        total:
+          type: number
+          format: double
+        estado:
+          type: string
+    BusinessConfiguration:
+      type: object
+      required: [nombre, moneda]
+      properties:
+        nombre:
+          type: string
+          maxLength: 150
+        identificacionFiscal:
+          type: string
+          nullable: true
+          maxLength: 30
+        direccion:
+          type: string
+          nullable: true
+          maxLength: 300
+        telefono:
+          type: string
+          nullable: true
+          maxLength: 30
+        correo:
+          type: string
+          nullable: true
+          format: email
+          maxLength: 254
+        moneda:
+          type: string
+          pattern: "^[A-Z]{3}$"
+        actualizadoEn:
+          type: string
+          format: date-time
+          nullable: true

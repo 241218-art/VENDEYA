@@ -1,0 +1,40 @@
+<div class="shell">
+  <aside class="sidebar">
+    <a class="brand" routerLink="/dashboard" aria-label="Bodega POS, inicio">
+      <span class="brand-mark">B</span>
+      <span><strong>Bodega</strong><small>CONTROL POS</small></span>
+    </a>
+
+    <div class="nav-caption">MENÚ PRINCIPAL</div>
+    <nav aria-label="Navegación principal">
+      @for (item of navigation; track item.path) {
+        <a class="nav-item" [routerLink]="item.path" routerLinkActive="active">
+          <span class="nav-icon">{{ item.icon }}</span>
+          <span>{{ item.label }}</span>
+        </a>
+      }
+    </nav>
+
+    <div class="sidebar-bottom">
+      <div class="connection"><span class="status-dot"></span><span>API local</span></div>
+      <div class="user-chip"><span class="avatar">AD</span><span><strong>Administrador</strong><small>Sesión local</small></span></div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div>
+        <span class="eyebrow">GESTIÓN COMERCIAL</span>
+        <h1>Bodega POS</h1>
+      </div>
+      <div class="topbar-right">
+        <span class="today">{{ today | date:'EEEE, d MMMM' }}</span>
+        <span class="top-user">{{ auth.displayName }}</span>
+        <button class="logout-button" type="button" (click)="auth.logout()">Cerrar sesión</button>
+      </div>
+    </header>
+    <section class="page-content">
+      <router-outlet />
+    </section>
+  </main>
+</div>

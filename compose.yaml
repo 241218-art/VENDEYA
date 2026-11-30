@@ -1,0 +1,11 @@
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.2.5
+    command: ["start-dev", "--import-realm"]
+    env_file:
+      - .env.keycloak
+    ports:
+      - "8081:8080"
+    volumes:
+      - ./keycloak/pos-bodega-realm.json:/opt/keycloak/data/import/pos-bodega-realm.json:ro
+    restart: unless-stopped
