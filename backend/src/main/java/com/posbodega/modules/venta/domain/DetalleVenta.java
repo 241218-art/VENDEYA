@@ -38,6 +38,9 @@ public class DetalleVenta {
     @Column(name = "precio_unitario", nullable = false, precision = 12, scale = 2)
     private BigDecimal precioUnitario;
 
+    @Column(name = "costo_unitario", nullable = false, precision = 12, scale = 2)
+    private BigDecimal costoUnitario = BigDecimal.ZERO;
+
     @Column(nullable = false, precision = 12, scale = 3)
     private BigDecimal cantidad;
 
@@ -52,6 +55,7 @@ public class DetalleVenta {
     public void setCodigoProducto(String codigoProducto) { this.codigoProducto = codigoProducto; }
     public void setNombreProducto(String nombreProducto) { this.nombreProducto = nombreProducto; }
     public void setPrecioUnitario(BigDecimal precioUnitario) { this.precioUnitario = precioUnitario; }
+    public void setCostoUnitario(BigDecimal costoUnitario) { this.costoUnitario = costoUnitario; }
     public void setCantidad(BigDecimal cantidad) { this.cantidad = cantidad; }
     public void setDescuento(BigDecimal descuento) { this.descuento = descuento; }
     public void setSubtotal(BigDecimal subtotal) { this.subtotal = subtotal; }
@@ -59,6 +63,7 @@ public class DetalleVenta {
     public String getCodigoProducto() { return codigoProducto; }
     public String getNombreProducto() { return nombreProducto; }
     public BigDecimal getPrecioUnitario() { return precioUnitario; }
+    public BigDecimal getCostoUnitario() { return costoUnitario; }
     public BigDecimal getCantidad() { return cantidad; }
     public BigDecimal getDescuento() { return descuento; }
     public BigDecimal getSubtotal() { return subtotal; }

@@ -3,6 +3,8 @@ package com.posbodega.modules.venta.service.impl;
 import com.posbodega.common.exception.ReglaNegocioException;
 import com.posbodega.common.exception.RecursoNoEncontradoException;
 import com.posbodega.common.security.UsuarioActualService;
+import com.posbodega.modules.cliente.domain.Cliente;
+import com.posbodega.modules.cliente.repository.ClienteRepository;
 import com.posbodega.modules.inventario.domain.Inventario;
 import com.posbodega.modules.inventario.domain.MovimientoInventario;
 import com.posbodega.modules.inventario.repository.InventarioRepository;
@@ -15,6 +17,7 @@ import com.posbodega.modules.venta.domain.Venta;
 import com.posbodega.modules.venta.dto.AnularVentaRequestDto;
 import com.posbodega.modules.venta.dto.VentaRequestDto;
 import com.posbodega.modules.venta.dto.VentaResponseDto;
+import com.posbodega.modules.venta.mapper.VentaMapper;
 import com.posbodega.modules.venta.repository.DetalleVentaRepository;
 import com.posbodega.modules.venta.repository.PagoVentaRepository;
 import com.posbodega.modules.venta.repository.VentaRepository;
@@ -43,6 +46,8 @@ import java.util.UUID;
 public class VentaServiceImpl implements VentaService {
 
     private static final BigDecimal ZERO = new BigDecimal("0.00");
+    private static final BigDecimal IGV_RATE = new BigDecimal("0.18");
+    private static final String VENTA_RECURSO = "Venta";
 
     private final VentaRepository ventaRepository;
     private final DetalleVentaRepository detalleRepository;
@@ -51,8 +56,10 @@ public class VentaServiceImpl implements VentaService {
     private final InventarioRepository inventarioRepository;
     private final MovimientoInventarioRepository movimientoRepository;
     private final VendedorRepository vendedorRepository;
+    private final ClienteRepository clienteRepository;
     private final MetodoPagoRepository metodoPagoRepository;
     private final UsuarioActualService usuarioActualService;
+    private final VentaMapper ventaMapper;
 
     public VentaServiceImpl(
             VentaRepository ventaRepository,
@@ -62,8 +69,10 @@ public class VentaServiceImpl implements VentaService {
             InventarioRepository inventarioRepository,
             MovimientoInventarioRepository movimientoRepository,
             VendedorRepository vendedorRepository,
+            ClienteRepository clienteRepository,
             MetodoPagoRepository metodoPagoRepository,
-            UsuarioActualService usuarioActualService
+            UsuarioActualService usuarioActualService,
+            VentaMapper ventaMapper
     ) {
         this.ventaRepository = ventaRepository;
         this.detalleRepository = detalleRepository;
@@ -72,8 +81,10 @@ public class VentaServiceImpl implements VentaService {
         this.inventarioRepository = inventarioRepository;
         this.movimientoRepository = movimientoRepository;
         this.vendedorRepository = vendedorRepository;
+        this.clienteRepository = clienteRepository;
         this.metodoPagoRepository = metodoPagoRepository;
         this.usuarioActualService = usuarioActualService;
+        this.ventaMapper = ventaMapper;
     }
 
     @Override
@@ -84,49 +95,26 @@ public class VentaServiceImpl implements VentaService {
                         .orElseThrow(() -> new RecursoNoEncontradoException("Vendedor activo", request.vendedorId()))
                 : usuarioActualService.obtenerVendedorActual();
 
-        Set<Long> productosIncluidos = new HashSet<>();
-        List<LineaCalculada> lineas = new ArrayList<>();
-        BigDecimal subtotal = ZERO;
-        for (VentaRequestDto.LineaVentaRequestDto linea : request.detalles().stream()
-                .sorted(java.util.Comparator.comparing(VentaRequestDto.LineaVentaRequestDto::productoId))
-                .toList()) {
-            if (!productosIncluidos.add(linea.productoId())) {
-                throw new ReglaNegocioException("No repitas un producto en los detalles de la venta");
-            }
-            Producto producto = productoRepository.findById(linea.productoId())
-                    .filter(Producto::isActivo)
-                    .orElseThrow(() -> new RecursoNoEncontradoException("Producto activo", linea.productoId()));
-            Inventario inventario = inventarioRepository.findByProductoIdForUpdate(producto.getId())
-                    .orElseThrow(() -> new RecursoNoEncontradoException("Inventario de producto", producto.getId()));
-            if (inventario.getStockActual().compareTo(linea.cantidad()) < 0) {
-                throw new ReglaNegocioException(
-                        "Stock insuficiente para el producto " + producto.getNombre()
-                                + "; disponible: " + inventario.getStockActual()
-                );
-            }
-
-            BigDecimal importe = producto.getPrecioVenta()
-                    .multiply(linea.cantidad())
-                    .setScale(2, RoundingMode.HALF_UP);
-            lineas.add(new LineaCalculada(producto, inventario, linea.cantidad(), importe));
-            subtotal = subtotal.add(importe);
-        }
-
-        subtotal = subtotal.setScale(2, RoundingMode.HALF_UP);
+        LineasCalculadas calculoLineas = calcularLineas(request.detalles());
+        List<LineaCalculada> lineas = calculoLineas.lineas();
+        BigDecimal subtotal = calculoLineas.subtotal();
         BigDecimal descuento = request.descuento().setScale(2, RoundingMode.HALF_UP);
         if (descuento.compareTo(subtotal) > 0) {
             throw new ReglaNegocioException("El descuento no puede ser mayor que el subtotal");
         }
-        BigDecimal total = subtotal.subtract(descuento).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal baseImponible = subtotal.subtract(descuento).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal impuesto = baseImponible.multiply(IGV_RATE).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal total = baseImponible.add(impuesto).setScale(2, RoundingMode.HALF_UP);
         validarPagos(request.pagos(), total);
 
         Venta venta = new Venta();
         venta.setNumeroComprobante(generarNumeroComprobante());
         venta.setFechaVenta(Instant.now());
         venta.setVendedor(vendedor);
+        venta.setCliente(obtenerCliente(request.clienteId()));
         venta.setSubtotal(subtotal);
         venta.setDescuento(descuento);
-        venta.setImpuesto(ZERO);
+        venta.setImpuesto(impuesto);
         venta.setTotal(total);
         venta = ventaRepository.saveAndFlush(venta);
 
@@ -138,6 +126,9 @@ public class VentaServiceImpl implements VentaService {
             detalle.setCodigoProducto(producto.getCodigo());
             detalle.setNombreProducto(producto.getNombre());
             detalle.setPrecioUnitario(producto.getPrecioVenta());
+            detalle.setCostoUnitario(producto.getPrecioCompra() == null
+                    ? ZERO
+                    : producto.getPrecioCompra().setScale(2, RoundingMode.HALF_UP));
             detalle.setCantidad(linea.cantidad());
             detalle.setDescuento(ZERO);
             detalle.setSubtotal(linea.importe());
@@ -193,18 +184,18 @@ public class VentaServiceImpl implements VentaService {
     @Transactional(readOnly = true)
     public VentaResponseDto buscarPorId(Long id) {
         Venta venta = usuarioActualService.esAdministrador()
-                ? ventaRepository.findById(id).orElseThrow(() -> new RecursoNoEncontradoException("Venta", id))
+                ? ventaRepository.findById(id).orElseThrow(() -> new RecursoNoEncontradoException(VENTA_RECURSO, id))
                 : ventaRepository.findByIdAndVendedor_Id(
                         id,
                         usuarioActualService.obtenerVendedorActual().getId()
-                ).orElseThrow(() -> new RecursoNoEncontradoException("Venta", id));
+                ).orElseThrow(() -> new RecursoNoEncontradoException(VENTA_RECURSO, id));
         return cargarRespuesta(venta.getId());
     }
 
     @Override
     public VentaResponseDto anular(Long id, AnularVentaRequestDto request) {
         Venta venta = ventaRepository.findByIdForUpdate(id)
-                .orElseThrow(() -> new RecursoNoEncontradoException("Venta", id));
+                .orElseThrow(() -> new RecursoNoEncontradoException(VENTA_RECURSO, id));
         if (!"COMPLETADA".equals(venta.getEstado())) {
             throw new ReglaNegocioException("Solo se pueden anular ventas completadas");
         }
@@ -252,6 +243,37 @@ public class VentaServiceImpl implements VentaService {
         }
     }
 
+    private LineasCalculadas calcularLineas(List<VentaRequestDto.LineaVentaRequestDto> detalles) {
+        Set<Long> productosIncluidos = new HashSet<>();
+        List<LineaCalculada> lineas = new ArrayList<>();
+        BigDecimal subtotal = ZERO;
+        for (VentaRequestDto.LineaVentaRequestDto linea : detalles.stream()
+                .sorted(java.util.Comparator.comparing(VentaRequestDto.LineaVentaRequestDto::productoId))
+                .toList()) {
+            if (!productosIncluidos.add(linea.productoId())) {
+                throw new ReglaNegocioException("No repitas un producto en los detalles de la venta");
+            }
+            Producto producto = productoRepository.findById(linea.productoId())
+                    .filter(Producto::isActivo)
+                    .orElseThrow(() -> new RecursoNoEncontradoException("Producto activo", linea.productoId()));
+            Inventario inventario = inventarioRepository.findByProductoIdForUpdate(producto.getId())
+                    .orElseThrow(() -> new RecursoNoEncontradoException("Inventario de producto", producto.getId()));
+            if (inventario.getStockActual().compareTo(linea.cantidad()) < 0) {
+                throw new ReglaNegocioException(
+                        "Stock insuficiente para el producto " + producto.getNombre()
+                                + "; disponible: " + inventario.getStockActual()
+                );
+            }
+
+            BigDecimal importe = producto.getPrecioVenta()
+                    .multiply(linea.cantidad())
+                    .setScale(2, RoundingMode.HALF_UP);
+            lineas.add(new LineaCalculada(producto, inventario, linea.cantidad(), importe));
+            subtotal = subtotal.add(importe);
+        }
+        return new LineasCalculadas(lineas, subtotal.setScale(2, RoundingMode.HALF_UP));
+    }
+
     private void registrarMovimiento(
             Producto producto,
             String tipo,
@@ -275,46 +297,43 @@ public class VentaServiceImpl implements VentaService {
 
     private VentaResponseDto cargarRespuesta(Long id) {
         Venta venta = ventaRepository.findById(id)
-                .orElseThrow(() -> new RecursoNoEncontradoException("Venta", id));
-        List<VentaResponseDto.DetalleResponseDto> detalles = detalleRepository
-                .findByVenta_IdOrderByIdAsc(id).stream()
-                .map(detalle -> new VentaResponseDto.DetalleResponseDto(
-                        detalle.getCodigoProducto(),
-                        detalle.getNombreProducto(),
-                        detalle.getPrecioUnitario(),
-                        detalle.getCantidad(),
-                        detalle.getDescuento(),
-                        detalle.getSubtotal()
-                ))
+                .orElseThrow(() -> new RecursoNoEncontradoException(VENTA_RECURSO, id));
+        List<DetalleVenta> detalleEntities = detalleRepository.findByVenta_IdOrderByIdAsc(id);
+        List<VentaResponseDto.DetalleResponseDto> detalles = detalleEntities.stream()
+                .map(ventaMapper::toDetalleResponse)
                 .toList();
         List<VentaResponseDto.PagoResponseDto> pagos = pagoRepository
                 .findByVenta_IdOrderByIdAsc(id).stream()
-                .map(pago -> new VentaResponseDto.PagoResponseDto(
-                        pago.getMetodoPagoNombre(),
-                        pago.getMonto(),
-                        pago.getReferencia()
-                ))
+                .map(ventaMapper::toPagoResponse)
                 .toList();
-        Vendedor vendedor = venta.getVendedor();
-        return new VentaResponseDto(
-                venta.getId(),
-                venta.getNumeroComprobante(),
-                venta.getFechaVenta(),
-                vendedor.getId(),
-                vendedor.getNombres() + " " + vendedor.getApellidos(),
-                venta.getSubtotal(),
-                venta.getDescuento(),
-                venta.getImpuesto(),
-                venta.getTotal(),
-                venta.getEstado(),
-                venta.getMotivoAnulacion(),
-                detalles,
-                pagos
-        );
+        BigDecimal ganancia = "COMPLETADA".equals(venta.getEstado())
+                ? calcularGanancia(detalleEntities)
+                : ZERO;
+        return ventaMapper.toResponse(venta, detalles, pagos, ganancia);
+    }
+
+    private static BigDecimal calcularGanancia(List<DetalleVenta> detalles) {
+        return detalles.stream()
+                .map(detalle -> {
+                    BigDecimal costoUnitario = detalle.getCostoUnitario() == null
+                            ? ZERO
+                            : detalle.getCostoUnitario();
+                    return detalle.getSubtotal().subtract(costoUnitario.multiply(detalle.getCantidad()));
+                })
+                .reduce(ZERO, BigDecimal::add)
+                .setScale(2, RoundingMode.HALF_UP);
     }
 
     private static Long detalleProductId(DetalleVenta detalle) {
         return detalle.getProductoId();
+    }
+
+    private Cliente obtenerCliente(Long clienteId) {
+        return clienteId == null
+                ? clienteRepository.findFirstByConsumidorFinalTrue()
+                        .orElseThrow(() -> new RecursoNoEncontradoException("Cliente general"))
+                : clienteRepository.findById(clienteId)
+                        .orElseThrow(() -> new RecursoNoEncontradoException("Cliente", clienteId));
     }
 
     private static String generarNumeroComprobante() {
@@ -329,4 +348,6 @@ public class VentaServiceImpl implements VentaService {
             BigDecimal cantidad,
             BigDecimal importe
     ) { }
+
+    private record LineasCalculadas(List<LineaCalculada> lineas, BigDecimal subtotal) { }
 }

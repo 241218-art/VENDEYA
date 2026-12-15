@@ -1,5 +1,6 @@
 package com.posbodega.modules.venta.domain;
 
+import com.posbodega.modules.cliente.domain.Cliente;
 import com.posbodega.modules.vendedor.domain.Vendedor;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -29,6 +30,10 @@ public class Venta {
     @JoinColumn(name = "vendedor_id", nullable = false)
     private Vendedor vendedor;
 
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "cliente_id", nullable = false)
+    private Cliente cliente;
+
     @Column(name = "fecha_venta", nullable = false)
     private Instant fechaVenta;
 
@@ -55,6 +60,8 @@ public class Venta {
     public void setNumeroComprobante(String numeroComprobante) { this.numeroComprobante = numeroComprobante; }
     public Vendedor getVendedor() { return vendedor; }
     public void setVendedor(Vendedor vendedor) { this.vendedor = vendedor; }
+    public Cliente getCliente() { return cliente; }
+    public void setCliente(Cliente cliente) { this.cliente = cliente; }
     public Instant getFechaVenta() { return fechaVenta; }
     public void setFechaVenta(Instant fechaVenta) { this.fechaVenta = fechaVenta; }
     public BigDecimal getSubtotal() { return subtotal; }

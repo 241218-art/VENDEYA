@@ -12,6 +12,7 @@ import java.util.List;
 
 public record VentaRequestDto(
         @NotNull @Positive Long vendedorId,
+        @Positive Long clienteId,
         @NotNull @DecimalMin("0.00") @Digits(integer = 10, fraction = 2) BigDecimal descuento,
         @NotEmpty List<@Valid LineaVentaRequestDto> detalles,
         @NotEmpty List<@Valid PagoVentaRequestDto> pagos
