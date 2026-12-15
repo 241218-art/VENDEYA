@@ -17,7 +17,7 @@ public class Vendedor {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "identidad_keycloak", nullable = false, unique = true, length = 100)
+    @Column(name = "identidad_keycloak", unique = true, length = 100)
     private String identidadKeycloak;
 
     @Column(nullable = false, length = 120)

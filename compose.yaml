@@ -8,4 +8,5 @@ services:
       - "8081:8080"
     volumes:
       - ./keycloak/pos-bodega-realm.json:/opt/keycloak/data/import/pos-bodega-realm.json:ro
+      - ./keycloak/themes:/opt/keycloak/themes:ro
     restart: unless-stopped

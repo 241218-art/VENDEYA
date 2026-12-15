@@ -1,7 +1,12 @@
 {
   "realm": "pos-bodega",
   "enabled": true,
-  "displayName": "POS Bodega",
+  "displayName": "VendeYA",
+  "displayNameHtml": "<strong>VendeYA</strong>",
+  "loginTheme": "vendeya",
+  "internationalizationEnabled": true,
+  "supportedLocales": ["es"],
+  "defaultLocale": "es",
   "roles": {
     "realm": [
       { "name": "ADMIN", "description": "Administra el negocio y sus catálogos" },
@@ -11,7 +16,7 @@
   "clients": [
     {
       "clientId": "pos-bodega-frontend",
-      "name": "POS Bodega Web",
+      "name": "VendeYA POS",
       "enabled": true,
       "protocol": "openid-connect",
       "publicClient": true,
