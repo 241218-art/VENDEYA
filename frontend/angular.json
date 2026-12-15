@@ -70,7 +70,11 @@
           "defaultConfiguration": "development"
         },
         "test": {
-          "builder": "@angular/build:unit-test"
+          "builder": "@angular/build:unit-test",
+          "options": {
+            "coverageReporters": ["text", "lcov", "html"],
+            "coverageExclude": ["src/app/generated-api/**", "src/**/*.spec.ts"]
+          }
         }
       }
     }

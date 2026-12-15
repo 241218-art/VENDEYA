@@ -5,7 +5,7 @@
     "ng": "ng",
     "start": "ng serve --proxy-config proxy.conf.json",
     "build": "ng build",
-    "generate-api": "ng-openapi-gen",
+    "generate-api": "mvn -f ..\\backend\\pom.xml -Dtest=OpenApiDocumentTest test && openapi-generator-cli generate -i ..\\backend\\target\\generated\\openapi.json -g typescript-angular -o src\\app\\generated-api --additional-properties=providedIn=root,apiModulePrefix=Pos,serviceSuffix=Service,useSingleRequestParameter=false --global-property=apiDocs=false,modelDocs=false,apiTests=false,modelTests=false",
     "watch": "ng build --watch --configuration development",
     "test": "ng test"
   },
@@ -27,8 +27,9 @@
     "@angular/build": "^22.0.6",
     "@angular/cli": "^22.0.6",
     "@angular/compiler-cli": "^22.0.0",
+    "@openapitools/openapi-generator-cli": "2.44.0",
+    "@vitest/coverage-v8": "^4.1.12",
     "jsdom": "^28.0.0",
-    "ng-openapi-gen": "^1.1.0",
     "prettier": "^3.8.1",
     "typescript": "~6.0.2",
     "vitest": "^4.0.8"
