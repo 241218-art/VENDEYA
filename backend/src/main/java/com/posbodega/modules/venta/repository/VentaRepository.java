@@ -11,17 +11,12 @@ import java.util.List;
 import java.util.Optional;
 import java.time.Instant;
 
-public interface VentaRepository extends JpaRepository<Venta, Long> {
+public interface VentaRepository extends JpaRepository<Venta, Long>, VentaCriteriaRepository {
 
     List<Venta> findAllByOrderByFechaVentaDesc();
     List<Venta> findTop5ByEstadoOrderByFechaVentaDesc(String estado);
     List<Venta> findByVendedor_IdOrderByFechaVentaDesc(Long vendedorId);
     List<Venta> findTop5ByEstadoAndVendedor_IdOrderByFechaVentaDesc(String estado, Long vendedorId);
-    List<Venta> findByFechaVentaGreaterThanEqualAndFechaVentaLessThanOrderByFechaVentaDesc(
-            Instant desde,
-            Instant hasta
-    );
-
     @Query("select count(v) from Venta v where v.estado = 'COMPLETADA' and v.fechaVenta >= :desde and v.fechaVenta < :hasta")
     long countCompletedBetween(@Param("desde") Instant desde, @Param("hasta") Instant hasta);
 
