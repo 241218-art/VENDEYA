@@ -2,52 +2,158 @@
   <div class="alert alert-error" role="alert"><span>!</span>{{ error() }}</div>
 }
 @if (notice()) {
-  <div class="alert alert-success" role="status"><span>✓</span>{{ notice() }}</div>
+  <div class="app-toast" [class.app-toast-success]="toastKind() === 'success'">
+    <span aria-hidden="true">✓</span>
+    <span class="app-toast-message" role="status">{{ notice() }}</span>
+    <button type="button" class="app-toast-dismiss" (click)="clearNotice()" aria-label="Cerrar aviso">×</button>
+  </div>
 }
 @if (loading()) {
   <div class="loading-card"><span class="spinner"></span> Cargando datos…</div>
 }
 
+@if (scannerDialogVisible() && section() !== 'pos') {
+  <div class="workspace-scanner-backdrop" [class.is-closing]="scannerClosing()" [attr.aria-hidden]="scannerClosing()">
+    <section class="workspace-scanner-dialog" [class.is-closing]="scannerClosing()" role="dialog" aria-modal="true" aria-label="Escanear código de barras">
+      <header>
+        <div class="workspace-scanner-heading">
+          <span class="workspace-scanner-symbol" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M7 9v6m3-6v6m3-6v6m3-6v6"/></svg></span>
+          <div><h2>{{ section() === 'inventario' ? 'Escanear para inventario' : 'Escanear producto' }}</h2><p>Centra el c&#243;digo de barras dentro del marco.</p></div>
+        </div>
+        <button type="button" class="workspace-scanner-close" (click)="stopScanner()" aria-label="Cerrar esc&#225;ner"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+      </header>
+      <div class="workspace-scanner-preview" [class.is-running]="scannerRunning()" [class.is-paused]="scannerPaused()" [class.is-detected]="scannerDetected()">
+        <video #scannerVideo class="scanner-video" [class.is-detected]="scannerDetected()" autoplay muted playsinline aria-label="Vista de la c&#225;mara para escanear c&#243;digos"></video>
+        <div class="workspace-scanner-frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        @if (scannerPaused()) {
+          <div class="workspace-scanner-overlay" role="status"><span class="workspace-scanner-state-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m8 5 12 7-12 7V5Z"/></svg></span><strong>Escaneo en pausa</strong><small>Reanuda para continuar leyendo c&#243;digos.</small></div>
+        } @else if (!scannerRunning() && !scannerError()) {
+          <div class="workspace-scanner-overlay" role="status"><span class="workspace-scanner-loader" aria-hidden="true"></span><strong>Preparando c&#225;mara</strong><small>Permite el acceso si el navegador lo solicita.</small></div>
+        }
+        <span class="workspace-scanner-guide">Alinea el c&#243;digo dentro del recuadro</span>
+      </div>
+      @if (scannerMessage()) { <p class="workspace-scanner-status" role="status">{{ scannerMessage() }}</p> }
+      @if (scannerError()) { <p class="workspace-scanner-error" role="alert">{{ scannerError() }}</p> }
+      <div class="workspace-scanner-controls">
+        @if (scannerError() && !scannerRunning()) {
+          <button type="button" class="scanner-retry-button" (click)="startScanner()"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 17 6l3 6M18.4 15A7 7 0 0 1 7 18l-3-6"/></svg>Reintentar c&#225;mara</button>
+        }
+        <button type="button" class="scanner-pause-button" (click)="toggleScannerPause()" [disabled]="!scannerRunning()" [attr.aria-label]="scannerPaused() ? 'Reanudar c&#225;mara' : 'Pausar c&#225;mara'">
+          @if (scannerPaused()) { <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m8 5 12 7-12 7V5Z"/></svg><span>Reanudar</span> }
+          @else { <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg><span>Pausar</span> }
+        </button>
+        @if (scannerTorchSupported()) {
+          <button type="button" class="scanner-torch-button" (click)="toggleScannerTorch()" [class.is-active]="scannerTorchEnabled()" [attr.aria-pressed]="scannerTorchEnabled()">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M13.2 2 5 13h5l-.8 9L19 10h-5l-.8-8Z"/></svg><span>{{ scannerTorchEnabled() ? 'Apagar flash' : 'Encender flash' }}</span>
+          </button>
+        }
+        @if (scannerCameras().length > 1) {
+          <div class="scanner-camera-select"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 17 6l3 6M18.4 15A7 7 0 0 1 7 18l-3-6"/></svg><app-option-picker ariaLabel="Seleccionar cámara" [options]="cameraOptions" [ngModel]="selectedCameraId()" (ngModelChange)="changeScannerCamera($event)" /></div>
+        }
+      </div>
+      @if (unmatchedBarcode() && canManageProducts()) {
+        <div class="workspace-scanner-unmatched" role="alert">
+          <span>No se encontró el código {{ unmatchedBarcode() }}.</span>
+          <button type="button" (click)="registerScannedProduct()">AGREGAR</button>
+        </div>
+      }
+    </section>
+  </div>
+}
+
 @switch (section()) {
   @case ('dashboard') {
-    <div class="page-heading">
-      <div><span class="eyebrow">VISTA GENERAL</span><h2>Resumen del negocio</h2><p>Indicadores actualizados desde tus ventas e inventario.</p></div>
-      <a class="button button-primary" routerLink="/pos">＋ Nueva venta</a>
-    </div>
-    <div class="metric-grid">
-      <article class="metric-card"><span class="metric-icon violet">↗</span><span class="metric-label">Ventas de hoy</span><strong>{{ dailyTotal | currency:'PEN':'symbol':'1.2-2' }}</strong><small>{{ todaySales().length }} operaciones registradas</small></article>
-      <article class="metric-card"><span class="metric-icon blue">▤</span><span class="metric-label">Productos activos</span><strong>{{ products().length }}</strong><small>En el catálogo</small></article>
-      <article class="metric-card"><span class="metric-icon amber">▥</span><span class="metric-label">Stock bajo</span><strong>{{ lowStockCount }}</strong><small>Productos por reponer</small></article>
-      <article class="metric-card"><span class="metric-icon green">▣</span><span class="metric-label">Ventas realizadas hoy</span><strong>{{ todaySales().length }}</strong><small>Comprobantes emitidos</small></article>
-    </div>
-    <div class="dashboard-grid">
-      <section class="panel">
-        <div class="panel-heading"><div><h3>Ventas recientes</h3><p>Últimos comprobantes registrados</p></div><a routerLink="/ventas" class="text-link">Ver todas →</a></div>
-        @if (sales().length) {
-          <div class="table-wrap"><table><thead><tr><th>Comprobante</th><th>Vendedor</th><th>Fecha</th><th>Estado</th><th class="align-right">Total</th></tr></thead><tbody>
-            @for (sale of sales().slice(0, 5); track sale.id) {
-              <tr><td class="strong">{{ sale.numeroComprobante }}</td><td>{{ sale.vendedor }}</td><td>{{ sale.fechaVenta | date:'short' }}</td><td><span class="badge" [class.badge-green]="sale.estado === 'COMPLETADA'" [class.badge-gray]="sale.estado !== 'COMPLETADA'">{{ sale.estado }}</span></td><td class="align-right strong">{{ sale.total | currency:'PEN':'symbol':'1.2-2' }}</td></tr>
+    <div class="dashboard-page">
+      <header class="dashboard-topbar">
+        <h2>Administración</h2>
+        <span class="dashboard-mode">Panel de gestión</span>
+      </header>
+      <main class="dashboard-content">
+        <section class="dashboard-overview" aria-label="Resumen del negocio">
+          <div><strong>Resumen del negocio</strong></div>
+          <p>Indicadores actualizados desde tus ventas e inventario.</p>
+        </section>
+        <section class="dashboard-shortcuts-section" aria-labelledby="dashboard-shortcuts-title">
+          <h3 id="dashboard-shortcuts-title">Accesos de gestión</h3>
+          <nav class="dashboard-shortcuts" aria-label="Opciones de administración">
+            <a class="dashboard-shortcut" routerLink="/categorias">
+              <span class="dashboard-shortcut-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 4.5h7v7H4zM13 4.5h7v7h-7zM4 13.5h7v7H4zM13 13.5h7v7h-7z"/></svg></span>
+              <span class="dashboard-shortcut-copy"><strong>Categorías</strong><small>Organiza tus productos</small></span>
+              <svg class="dashboard-shortcut-chevron" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>
+            </a>
+            <a class="dashboard-shortcut" routerLink="/inventario">
+              <span class="dashboard-shortcut-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m3 7 9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10"/></svg></span>
+              <span class="dashboard-shortcut-copy"><strong>Inventario</strong><small>Controla existencias</small></span>
+              <svg class="dashboard-shortcut-chevron" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>
+            </a>
+            <a class="dashboard-shortcut" routerLink="/productos">
+              <span class="dashboard-shortcut-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5zM8 8v8M11 8v8M14 8v8M17 8v8"/></svg></span>
+              <span class="dashboard-shortcut-copy"><strong>Productos</strong><small>Edita el catálogo</small></span>
+              <svg class="dashboard-shortcut-chevron" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>
+            </a>
+            <a class="dashboard-shortcut" routerLink="/ventas">
+              <span class="dashboard-shortcut-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 19V5m0 14h16m-14-4 5-5 3 3 6-7m0 0v5m0-5h-5"/></svg></span>
+              <span class="dashboard-shortcut-copy"><strong>Ventas</strong><small>Consulta comprobantes</small></span>
+              <svg class="dashboard-shortcut-chevron" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>
+            </a>
+            <a class="dashboard-shortcut" routerLink="/reportes">
+              <span class="dashboard-shortcut-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v5h5M9 12h6M9 16h6"/></svg></span>
+              <span class="dashboard-shortcut-copy"><strong>Reportes</strong><small>Revisa el rendimiento</small></span>
+              <svg class="dashboard-shortcut-chevron" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>
+            </a>
+            <a class="dashboard-shortcut" routerLink="/metodos-pago">
+              <span class="dashboard-shortcut-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/></svg></span>
+              <span class="dashboard-shortcut-copy"><strong>Métodos de pago</strong><small>Configura los cobros</small></span>
+              <svg class="dashboard-shortcut-chevron" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>
+            </a>
+            <a class="dashboard-shortcut" routerLink="/vendedores">
+              <span class="dashboard-shortcut-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20v-1a6 6 0 0 1 12 0v1M16 5.5a3 3 0 0 1 0 5.8M18 14a5 5 0 0 1 3 4.6"/></svg></span>
+              <span class="dashboard-shortcut-copy"><strong>Vendedores</strong><small>Gestiona las cuentas</small></span>
+              <svg class="dashboard-shortcut-chevron" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>
+            </a>
+            <a class="dashboard-shortcut" routerLink="/configuracion">
+              <span class="dashboard-shortcut-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 6h9m4 0h3M4 12h3m4 0h9M4 18h9m4 0h3"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="15" cy="18" r="2"/></svg></span>
+              <span class="dashboard-shortcut-copy"><strong>Configuración</strong><small>Datos del negocio</small></span>
+              <svg class="dashboard-shortcut-chevron" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>
+            </a>
+          </nav>
+        </section>
+        <div class="metric-grid dashboard-metrics">
+          <article class="metric-card"><span class="metric-icon violet">↗</span><span class="metric-label">Ventas de hoy</span><strong>{{ dailyTotal | currency:currencyCode:currencySymbol:'1.2-2' }}</strong><small>{{ completedTodaySalesCount }} comprobantes completados</small></article>
+          <article class="metric-card"><span class="metric-icon green">▣</span><span class="metric-label">Ganancia de hoy</span><strong>{{ dailyProfit | currency:currencyCode:currencySymbol:'1.2-2' }}</strong><small>Sobre ventas completadas</small></article>
+          <article class="metric-card"><span class="metric-icon amber">▥</span><span class="metric-label">Stock bajo</span><strong>{{ lowStockCount }}</strong><small>Productos por reponer</small></article>
+          <article class="metric-card"><span class="metric-icon blue">▤</span><span class="metric-label">Productos activos</span><strong>{{ products().length }}</strong><small>En el catálogo</small></article>
+        </div>
+        <div class="dashboard-grid">
+          <section class="panel">
+            <div class="panel-heading"><div><h3>Ventas recientes</h3><p>Últimos comprobantes registrados</p></div><a routerLink="/ventas" class="text-link">Ver todas →</a></div>
+            @if (sales().length) {
+              <div class="table-wrap dashboard-sales-table"><table><thead><tr><th>Comprobante</th><th>Vendedor</th><th>Fecha</th><th>Estado</th><th class="align-right">Total</th></tr></thead><tbody>
+                @for (sale of sales().slice(0, 5); track sale.id) {
+                  <tr><td data-label="Comprobante" class="strong">{{ sale.numeroComprobante }}</td><td data-label="Vendedor">{{ sale.vendedor }}</td><td data-label="Fecha">{{ sale.fechaVenta | date:'short' }}</td><td data-label="Estado"><span class="badge" [class.badge-green]="sale.estado === 'COMPLETADA'" [class.badge-gray]="sale.estado !== 'COMPLETADA'">{{ sale.estado }}</span></td><td data-label="Total" class="align-right strong">{{ sale.total | currency:currencyCode:currencySymbol:'1.2-2' }}</td></tr>
+                }
+              </tbody></table></div>
+            } @else {
+              <div class="empty-state"><span class="empty-icon">↗</span><strong>Aún no hay ventas</strong><p>El resumen aparecerá aquí cuando se registren comprobantes.</p></div>
             }
-          </tbody></table></div>
-        } @else {
-          <div class="empty-state"><span class="empty-icon">↗</span><strong>Aún no hay ventas</strong><p>Registra la primera venta para ver actividad aquí.</p><a routerLink="/pos" class="button button-secondary">Ir al punto de venta</a></div>
-        }
-      </section>
-      <section class="panel stock-panel">
-        <div class="panel-heading"><div><h3>Atención de inventario</h3><p>Productos al nivel mínimo o por debajo</p></div><a routerLink="/inventario" class="text-link">Inventario →</a></div>
-        @for (item of inventory().filter(isLowStock).slice(0, 5); track item.productoId) {
-          <div class="stock-row"><span class="stock-avatar">{{ item.producto.slice(0, 1) }}</span><div class="stock-name"><strong>{{ item.producto }}</strong><small>{{ item.codigo }}</small></div><span class="stock-count">{{ item.stockActual }} <small>unid.</small></span></div>
-        } @empty {
-          <div class="empty-state compact"><span class="success-ring">✓</span><strong>Todo en orden</strong><p>No hay alertas de stock.</p></div>
-        }
-      </section>
+          </section>
+          <section class="panel stock-panel">
+            <div class="panel-heading"><div><h3>Atención de inventario</h3><p>Productos al nivel mínimo o por debajo</p></div><a routerLink="/inventario" class="text-link">Inventario →</a></div>
+            @for (item of inventory().filter(isLowStock).slice(0, 5); track item.productoId) {
+              <div class="stock-row"><span class="stock-avatar">{{ item.producto.slice(0, 1) }}</span><div class="stock-name"><strong>{{ item.producto }}</strong><small>{{ item.codigo }}</small></div><span class="stock-count">{{ item.stockActual }} <small>unid.</small></span></div>
+            } @empty {
+              <div class="empty-state compact"><span class="success-ring">✓</span><strong>Todo en orden</strong><p>No hay alertas de stock.</p></div>
+            }
+          </section>
+        </div>
+      </main>
     </div>
   }
 
   @case ('categorias') {
     <div class="categories-page">
       <header class="categories-topbar">
-        <a class="categories-back" routerLink="/pos" aria-label="Volver al punto de venta"><span aria-hidden="true">‹</span></a>
+        <a class="categories-back" routerLink="/dashboard" aria-label="Volver al panel de administración"><span aria-hidden="true">‹</span></a>
         <h2>Categorías</h2>
         <span class="categories-count">{{ categories().length }}</span>
       </header>
@@ -79,120 +185,265 @@
   }
 
   @case ('productos') {
-    <div class="products-page">
-      <div class="page-heading">
-        <div><span class="eyebrow">CATÁLOGO</span><h2>Productos</h2><p>Administra precios, códigos y categorías de tu bodega.</p></div>
-        <span class="count-pill"><span class="status-dot"></span>{{ products().length }} productos</span>
-      </div>
+    <div class="new-product-page">
+      <header class="new-product-topbar">
+        <a class="inventory-back" routerLink="/dashboard" aria-label="Volver al panel de administración"><span aria-hidden="true">‹</span></a>
+        <h2>Nuevo producto</h2>
+      </header>
+      <main class="new-product-content">
+        <details class="panel product-registration-requests" aria-label="Solicitudes de productos pendientes">
+          <summary class="product-request-summary">
+            <span class="product-request-summary-copy">
+              <strong>Solicitudes de vendedores</strong>
+              <small>Revisa códigos desconocidos antes de registrarlos.</small>
+            </span>
+            <span class="product-request-status" [class.has-error]="productRegistrationRequestsError()">
+              {{ productRegistrationRequestsLoading() ? 'Actualizando…' : productRegistrationRequestsError() ? 'Con error' : productRegistrationRequests().length + ' pendientes' }}
+            </span>
+            <span class="product-request-chevron" aria-hidden="true">⌄</span>
+          </summary>
+          <div class="product-request-content">
+            <div class="product-request-toolbar">
+              <button type="button" class="small-action" (click)="loadProductRegistrationRequests()"
+                [disabled]="productRegistrationRequestsLoading()">Actualizar</button>
+            </div>
+            @if (productRegistrationRequestsError()) {
+              <p class="product-request-error" role="alert">{{ productRegistrationRequestsError() }}</p>
+            } @else if (productRegistrationRequestsLoading() && !productRegistrationRequests().length) {
+              <p class="product-request-empty" role="status">Cargando solicitudes…</p>
+            } @else if (!productRegistrationRequests().length) {
+              <p class="product-request-empty">No hay solicitudes pendientes.</p>
+            } @else {
+              <div class="product-request-list">
+                @for (request of productRegistrationRequests(); track request.id ?? request.codigoBarras) {
+                  <article class="product-request-item">
+                    <div class="product-request-details">
+                      @if (request.codigoBarras) {
+                        <strong>Código: <code>{{ request.codigoBarras }}</code></strong>
+                      } @else {
+                        <strong>Producto sugerido: {{ request.nombreSugerido }}</strong>
+                      }
+                      <span>Solicitó: {{ request.vendedor }} · {{ request.correoVendedor }}</span>
+                      <small>{{ request.creadoEn | date:'short' }}</small>
+                    </div>
+                    <div class="product-request-actions">
+                      <button type="button" class="small-action" (click)="useProductRequestDetails(request)">
+                        {{ request.codigoBarras ? 'Usar código' : 'Usar nombre' }}
+                      </button>
+                      <button type="button" class="small-action" [disabled]="updatingProductRegistrationRequestId() === request.id"
+                        (click)="changeProductRegistrationRequestStatus(request, 'ATENDIDA')">
+                        Atendida
+                      </button>
+                      <button type="button" class="small-action" [disabled]="updatingProductRegistrationRequestId() === request.id"
+                        (click)="changeProductRegistrationRequestStatus(request, 'RECHAZADA')">
+                        Rechazar
+                      </button>
+                    </div>
+                  </article>
+                }
+              </div>
+            }
+          </div>
+        </details>
+        <form (ngSubmit)="createProduct()" #productFormRef="ngForm" class="new-product-form">
+          <label class="photo-picker" [class.has-preview]="productImagePreview || productForm.imagen">
+            @if (productImagePreview || productForm.imagen) {
+              <img [src]="productImagePreview || productForm.imagen" alt="Vista previa del producto">
+              <span>Cambiar foto</span>
+            } @else {
+              <span class="photo-plus" aria-hidden="true">＋</span>
+              <strong>Añadir foto</strong>
+            }
+            <input type="file" accept="image/png,image/jpeg,image/webp" (change)="onProductImageSelected($event)">
+          </label>
+          @if (productImageError()) { <p class="form-error" role="alert">{{ productImageError() }}</p> }
 
-      <section class="panel products-form-panel">
-        <div class="panel-heading">
-          <div><h3>{{ editingProductId ? 'Editar producto' : 'Nuevo producto' }}</h3><p>Completa los datos del catálogo. El stock se administra desde Inventario.</p></div>
-          @if (editingProductId) { <span class="products-editing">Modo edición</span> }
-        </div>
-        <form (ngSubmit)="createProduct()" #productFormRef="ngForm" class="product-form">
-          <label>Código *<input name="productCode" [(ngModel)]="productForm.codigo" required maxlength="50" placeholder="BOD-001"></label>
-          <label>Nombre *<input name="productName" [(ngModel)]="productForm.nombre" required maxlength="150" placeholder="Nombre del producto"></label>
-          <label>Código de barras<input name="barcode" [(ngModel)]="productForm.codigoBarras" maxlength="100" placeholder="Opcional"></label>
-          <label>Categoría *
-            <select name="productCategory" [(ngModel)]="productForm.categoriaId" required>
-              <option [ngValue]="0" disabled>Seleccionar…</option>
-              @for (category of categories(); track category.id) { <option [ngValue]="category.id">{{ category.nombre }}</option> }
+          <label class="barcode-field">Código de barras
+            <span>
+              <input name="barcode" [(ngModel)]="productForm.codigoBarras" maxlength="100" inputmode="numeric" placeholder="Escanea o ingresa">
+              <button type="button" (click)="openBarcodeKeypad()" aria-label="Abrir teclado numérico">▦</button>
+              <button type="button" (click)="startScanner('product')" aria-label="Escanear código de barras">⌖</button>
+            </span>
+          </label>
+          <label>Nombre del producto *<input name="productName" [(ngModel)]="productForm.nombre" required maxlength="150" placeholder="Ej. Leche Gloria 1L"></label>
+          <div class="product-picker-field">
+            <span>Categoría *</span>
+            <app-option-picker name="productCategory" [(ngModel)]="productForm.categoriaId" [options]="categoryOptions" placeholder="Seleccionar categoría…" ariaLabel="Categoría del producto" required />
+          </div>
+          <div class="new-product-two-columns">
+            <label>Precio compra *<span class="products-currency-input"><span>S/</span><input name="buyPrice" type="number" min="0" step="0.01" [(ngModel)]="productForm.precioCompra" required></span></label>
+            <label>Precio venta *<span class="products-currency-input"><span>S/</span><input name="sellPrice" type="number" min="0" step="0.01" [(ngModel)]="productForm.precioVenta" required></span></label>
+          </div>
+          <div class="new-product-two-columns">
+            <label>Stock inicial<input name="initialStock" type="number" min="0" step="0.001" [(ngModel)]="productForm.stockInicial"></label>
+            <label>Stock mínimo<input name="minimumStock" type="number" min="0" step="0.001" [(ngModel)]="productForm.stockMinimo"></label>
+          </div>
+          <label>Unidad de venta
+            <select name="saleUnit" [(ngModel)]="productForm.unidadVenta" required>
+              <option value="UNIDAD">Unidad</option>
+              <option value="KILOGRAMO">Kilogramo (kg)</option>
             </select>
           </label>
-          <label>Precio de compra *<span class="products-currency-input"><span aria-hidden="true">S/</span><input name="buyPrice" type="number" min="0" step="0.01" [(ngModel)]="productForm.precioCompra" required></span></label>
-          <label>Precio de venta *<span class="products-currency-input"><span aria-hidden="true">S/</span><input name="sellPrice" type="number" min="0" step="0.01" [(ngModel)]="productForm.precioVenta" required></span></label>
-          <label>Stock mínimo<input name="minimumStock" type="number" min="0" step="0.001" [(ngModel)]="productForm.stockMinimo"></label>
-          <label>Descripción<input name="productDescription" [(ngModel)]="productForm.descripcion" maxlength="500" placeholder="Opcional"></label>
-          <div class="form-actions align-end">
-            <button class="button button-primary" type="submit" [disabled]="productFormRef.invalid || !categories().length">{{ editingProductId ? 'Guardar cambios' : 'Guardar producto' }}</button>
-            @if (editingProductId) { <button class="button button-secondary" type="button" (click)="cancelProductEdit()">Cancelar</button> }
-          </div>
+          <label>Descripción<textarea name="productDescription" [(ngModel)]="productForm.descripcion" maxlength="500" rows="3" placeholder="Opcional"></textarea></label>
+          @if (!categories().length) { <p class="inline-help">Primero crea una categoría. <a routerLink="/categorias">Crear categoría →</a></p> }
+          <button class="button button-primary new-product-save" type="submit" [disabled]="productFormRef.invalid || !categories().length">{{ editingProductId ? 'Guardar cambios' : 'Guardar producto' }}</button>
         </form>
-        @if (!categories().length) { <p class="inline-help">Primero crea una categoría para poder registrar productos. <a routerLink="/categorias">Crear categoría →</a></p> }
-      </section>
-
-      <section class="panel section-gap products-catalog-panel">
-        <div class="panel-heading products-catalog-heading">
-          <div><h3>Catálogo de productos</h3><p>Información vigente de cada producto</p></div>
-          <label class="products-search">
-            <span>Buscar catálogo</span>
-            <span class="products-search-input"><span aria-hidden="true">⌕</span><input class="search-input" [(ngModel)]="searchTerm" name="productSearch" placeholder="Nombre o código…" aria-label="Buscar productos por nombre o código"></span>
-          </label>
+      </main>
+      @if (barcodeKeypadOpen()) {
+        <div class="barcode-keypad-backdrop">
+          <button type="button" class="barcode-keypad-dismiss" aria-label="Cerrar teclado de código de barras" (click)="closeBarcodeKeypad()"></button>
+          <section class="barcode-keypad" role="dialog" aria-modal="true" aria-label="Ingresar código de barras" (keydown.escape)="closeBarcodeKeypad()">
+            <strong>{{ productForm.codigoBarras || 'Ingrese el código' }}</strong>
+            <div class="barcode-keypad-grid">
+              @for (digit of ['1','2','3','4','5','6','7','8','9']; track digit) { <button type="button" (click)="appendBarcodeDigit(digit)">{{ digit }}</button> }
+              <button type="button" (click)="deleteBarcodeDigit()">⌫</button><button type="button" (click)="appendBarcodeDigit('0')">0</button><button type="button" (click)="closeBarcodeKeypad()">OK</button>
+            </div>
+          </section>
         </div>
-        <div class="table-wrap products-table-wrap">
-          <table><thead><tr><th>Producto</th><th>Código</th><th>Categoría</th><th>Compra</th><th>Venta</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>
-            @for (product of filteredProducts; track product.id) {
-              <tr>
-                <td data-label="Producto"><span class="product-cell"><span class="product-avatar">{{ product.nombre.slice(0, 1) }}</span><strong>{{ product.nombre }}</strong></span></td>
-                <td data-label="Código">{{ product.codigo }}</td>
-                <td data-label="Categoría">{{ product.categoriaNombre }}</td>
-                <td data-label="Compra">{{ product.precioCompra | currency:'PEN':'symbol':'1.2-2' }}</td>
-                <td data-label="Venta" class="strong">{{ product.precioVenta | currency:'PEN':'symbol':'1.2-2' }}</td>
-                <td data-label="Estado"><span class="badge" [class.badge-green]="product.activo" [class.badge-gray]="!product.activo">{{ product.activo ? 'Activo' : 'Inactivo' }}</span></td>
-                <td data-label="Acciones"><div class="action-row"><button type="button" class="small-action" (click)="editProduct(product)">Editar</button><button type="button" class="small-action" (click)="toggleProduct(product)">{{ product.activo ? 'Desactivar' : 'Activar' }}</button></div></td>
-              </tr>
-            } @empty { <tr><td colspan="7" class="table-empty">No se encontraron productos.</td></tr> }
-          </tbody></table>
-        </div>
-      </section>
+      }
     </div>
   }
 
   @case ('inventario') {
     <div class="inventory-page">
       <header class="inventory-topbar">
-        <a class="inventory-back" routerLink="/pos" aria-label="Volver al punto de venta"><span aria-hidden="true">‹</span></a>
+        <a class="inventory-back" routerLink="/dashboard" aria-label="Volver al panel de administración"><span aria-hidden="true">‹</span></a>
         <h2>Inventario</h2>
-        <span class="inventory-alert-count">{{ lowStockCount }} <span>alertas</span></span>
+        <button type="button" class="inventory-scanner" (click)="startScanner('inventory')" aria-label="Escanear código">⌖</button>
       </header>
       <main class="inventory-content">
-        <section class="inventory-summary" aria-label="Resumen de inventario">
-          <div><span>Control de existencias</span><strong>{{ lowStockCount }}</strong></div>
-          <p>Registra entradas y salidas con trazabilidad de movimientos.</p>
-        </section>
-        <section class="panel inventory-movement-panel">
-          <div class="panel-heading"><div><h3>Registrar movimiento</h3><p>El sistema guarda automáticamente el stock anterior y resultante.</p></div></div>
-          <form (ngSubmit)="registerMovement()" #movementRef="ngForm" class="movement-form">
-            <label>Producto *
-              <select name="movementProduct" [(ngModel)]="movementForm.productoId" required>
-                <option [ngValue]="0" disabled>Seleccionar…</option>
-                @for (product of products(); track product.id) { <option [ngValue]="product.id">{{ product.codigo }} · {{ product.nombre }}</option> }
-              </select>
-            </label>
-            <label>Movimiento *
-              <select name="movementType" [(ngModel)]="movementForm.tipo"><option value="ENTRADA">Entrada</option><option value="SALIDA">Salida</option></select>
-            </label>
-            <label>Cantidad *<input name="movementQuantity" type="number" min="0.001" step="0.001" [(ngModel)]="movementForm.cantidad" required></label>
-            <label>Motivo *<input name="movementReason" [(ngModel)]="movementForm.motivo" required maxlength="300" placeholder="Compra, merma, ajuste…"></label>
-            <button class="button button-primary align-end" type="submit" [disabled]="movementRef.invalid || !products().length">Registrar</button>
-          </form>
-        </section>
-        <section class="panel section-gap inventory-stock-panel">
-          <div class="panel-heading"><div><h3>Existencias actuales</h3><p>Stock actual comparado con el mínimo configurado</p></div></div>
-          <div class="table-wrap inventory-stock-table"><table><thead><tr><th>Producto</th><th>Código</th><th>Stock actual</th><th>Stock mínimo</th><th>Estado</th><th>Actualizado</th></tr></thead><tbody>
-            @for (item of inventory(); track item.productoId) {
-              <tr><td data-label="Producto" class="strong">{{ item.producto }}</td><td data-label="Código">{{ item.codigo }}</td><td data-label="Stock actual" class="strong">{{ item.stockActual }}</td><td data-label="Stock mínimo">{{ item.stockMinimo }}</td><td data-label="Estado"><span class="badge" [class.badge-red]="item.stockBajo" [class.badge-green]="!item.stockBajo">{{ item.stockBajo ? 'Reponer' : 'Disponible' }}</span></td><td data-label="Actualizado">{{ item.actualizadoEn | date:'short' }}</td></tr>
-            } @empty { <tr><td colspan="6" class="table-empty">No hay existencias. Registra productos primero.</td></tr> }
-          </tbody></table></div>
-        </section>
-        <section class="panel section-gap inventory-history-panel">
-          <div class="panel-heading"><div><h3>Historial de movimientos</h3><p>Auditoría de entradas, salidas y ventas recientes</p></div></div>
-          <div class="table-wrap inventory-history-table"><table><thead><tr><th>Fecha</th><th>Producto</th><th>Tipo</th><th>Cantidad</th><th>Stock anterior</th><th>Stock resultante</th><th>Motivo</th><th>Comprobante</th></tr></thead><tbody>
-            @for (movement of inventoryMovements().slice(0, 100); track movement.id) {
-              <tr><td data-label="Fecha">{{ movement.creadoEn | date:'short' }}</td><td data-label="Producto" class="strong">{{ movement.producto }}</td><td data-label="Tipo"><span class="badge" [class.badge-green]="movement.tipo === 'ENTRADA'" [class.badge-red]="movement.tipo === 'SALIDA'">{{ movement.tipo }}</span></td><td data-label="Cantidad">{{ movement.cantidad }}</td><td data-label="Stock anterior">{{ movement.stockAnterior }}</td><td data-label="Stock resultante">{{ movement.stockResultante }}</td><td data-label="Motivo">{{ movement.motivo }}</td><td data-label="Comprobante">{{ movement.ventaId ?? '—' }}</td></tr>
-            } @empty { <tr><td colspan="8" class="table-empty">Aún no hay movimientos de inventario.</td></tr> }
-          </tbody></table></div>
-        </section>
+        <nav class="inventory-tabs" aria-label="Vista de inventario">
+          <button type="button" [class.active]="inventoryView() === 'catalog'" [attr.aria-pressed]="inventoryView() === 'catalog'" (click)="inventoryView.set('catalog')"><span aria-hidden="true">▣</span> Catálogo</button>
+          <button type="button" [class.active]="inventoryView() === 'movements'" [attr.aria-pressed]="inventoryView() === 'movements'" (click)="inventoryView.set('movements')"><span aria-hidden="true">↕</span> Movimientos</button>
+        </nav>
+        @if (inventoryView() === 'catalog') {
+          <label class="inventory-search"><span aria-hidden="true">⌕</span><input [(ngModel)]="inventorySearchTerm" name="inventorySearch" placeholder="Buscar producto o código..." aria-label="Buscar producto o código"></label>
+          <div class="inventory-category-chips" role="group" aria-label="Filtrar por categoría">
+            <button type="button" [class.active]="selectedInventoryCategoryId === null" [attr.aria-pressed]="selectedInventoryCategoryId === null" (click)="selectedInventoryCategoryId = null">Todos</button>
+            @for (category of inventoryCategories; track category.id) {
+              <button type="button" [class.active]="selectedInventoryCategoryId === category.id" [attr.aria-pressed]="selectedInventoryCategoryId === category.id" (click)="selectedInventoryCategoryId = category.id">{{ category.nombre }}</button>
+            }
+          </div>
+          <div class="inventory-product-list" aria-label="Productos">
+            @for (item of filteredInventory; track item.productoId) {
+              @if (item.stockActual !== null) {
+                <article class="inventory-product-card">
+                  @if (productImage(item.productoId); as image) {
+                    <img [src]="image" [alt]="item.producto">
+                  } @else {
+                    <span class="inventory-product-avatar" aria-hidden="true">{{ item.producto.slice(0, 1) }}</span>
+                  }
+                  <div class="inventory-product-info">
+                    <strong>{{ item.producto }}</strong>
+                    <small>{{ item.codigo }}</small>
+                  </div>
+                  <div class="inventory-product-meta">
+                    <strong>{{ productForInventory(item.productoId)?.precioVenta | currency:currencyCode:currencySymbol:'1.2-2' }}</strong>
+                    <span [class.low]="item.stockBajo">{{ item.stockActual }} en stock</span>
+                  </div>
+                </article>
+              }
+            } @empty { <div class="inventory-empty"><strong>No hay productos</strong><p>Agrega un producto desde el botón +.</p></div> }
+          </div>
+          <button type="button" class="inventory-fab" routerLink="/productos" aria-label="Agregar producto">＋</button>
+        } @else {
+          <section class="panel inventory-movement-panel">
+            <div class="panel-heading"><div><span class="inventory-section-kicker">CONTROL DE STOCK</span><h3>Registrar movimiento</h3><p>Actualiza existencias con un registro de auditoría.</p></div></div>
+            <form (ngSubmit)="registerMovement()" #movementRef="ngForm" class="movement-form">
+              <div class="movement-product-field">
+                <span>Producto *</span>
+                <span class="movement-product-picker"><span aria-hidden="true">▣</span><input name="movementProductSearch" [(ngModel)]="movementProductSearch" placeholder="Buscar por nombre o código..." autocomplete="off" aria-label="Buscar producto para el movimiento"><app-option-picker name="movementProduct" [(ngModel)]="movementForm.productoId" [options]="movementProductOptions" placeholder="Seleccionar producto" ariaLabel="Producto del movimiento" required [searchable]="true" searchPlaceholder="Buscar producto..." /></span>
+              </div>
+              <fieldset class="movement-type-field"><legend>Tipo de movimiento *</legend><div class="movement-type-options">
+                <button type="button" [class.active-entry]="movementForm.tipo === 'ENTRADA'" (click)="movementForm.tipo = 'ENTRADA'"><span aria-hidden="true">↑</span> Entrada</button>
+                <button type="button" [class.active-exit]="movementForm.tipo === 'SALIDA'" (click)="movementForm.tipo = 'SALIDA'"><span aria-hidden="true">↓</span> Salida</button>
+                <button type="button" [class.active-adjustment]="movementForm.tipo === 'AJUSTE'" (click)="movementForm.tipo = 'AJUSTE'"><span aria-hidden="true">⚙</span> Ajuste</button>
+              </div></fieldset>
+              <label class="movement-quantity-field">{{ movementForm.tipo === 'AJUSTE' ? 'Stock final *' : 'Cantidad *' }}
+                <span class="movement-quantity-control"><button type="button" (click)="changeMovementQuantity(-1)" aria-label="Disminuir cantidad">−</button><input name="movementQuantity" type="number" [min]="movementForm.tipo === 'AJUSTE' ? 0 : 0.001" step="0.001" [(ngModel)]="movementForm.cantidad" required aria-label="Cantidad del movimiento"><button type="button" (click)="changeMovementQuantity(1)" aria-label="Aumentar cantidad">+</button></span>
+              </label>
+              <label class="movement-reason-field">Motivo / detalle *<input name="movementReason" [(ngModel)]="movementForm.motivo" required maxlength="300" placeholder="Compra a proveedor · Reposición"></label>
+              <button class="button button-primary movement-submit" type="submit" [disabled]="movementRef.invalid || !products().length || movementStockAfter < 0"><span aria-hidden="true">＋</span> Registrar {{ movementForm.tipo === 'ENTRADA' ? 'entrada' : (movementForm.tipo === 'SALIDA' ? 'salida' : 'ajuste') }}</button>
+            </form>
+          </section>
+          <section class="panel section-gap inventory-stock-panel">
+            <div class="panel-heading inventory-stock-heading">
+              <div><span class="inventory-section-kicker">RESUMEN DE PRODUCTOS</span><h3>Existencias actuales</h3><p>Stock actual, mínimo y estado de reposición.</p></div>
+              <div class="inventory-filter-controls">
+                <label class="inventory-stock-search">Buscar existencias
+                  <input [(ngModel)]="inventorySearchTerm" name="movementInventorySearch" placeholder="Producto o código..." aria-label="Buscar existencias por producto o código">
+                </label>
+                <div class="inventory-category-chips inventory-stock-categories" role="group" aria-label="Filtrar existencias por categoría">
+                  <button type="button" [class.active]="selectedInventoryCategoryId === null" [attr.aria-pressed]="selectedInventoryCategoryId === null" (click)="selectedInventoryCategoryId = null">Todos</button>
+                  @for (category of inventoryCategories; track category.id) { <button type="button" [class.active]="selectedInventoryCategoryId === category.id" [attr.aria-pressed]="selectedInventoryCategoryId === category.id" (click)="selectedInventoryCategoryId = category.id">{{ category.nombre }}</button> }
+                </div>
+                <div class="inventory-filter-feedback" aria-live="polite">
+                  <span>Mostrando {{ filteredInventory.length }} de {{ inventory().length }} existencias</span>
+                  @if (hasInventoryFilters) { <button type="button" class="filter-clear-button" (click)="clearInventoryFilters()">Limpiar filtros</button> }
+                </div>
+              </div>
+            </div>
+            <div class="inventory-stock-cards" aria-label="Existencias actuales">
+              @for (item of filteredInventory; track item.productoId) {
+                <article class="inventory-stock-card">
+                  <div class="inventory-stock-card-copy"><strong>{{ item.producto }}</strong><span>{{ item.codigo }}</span></div>
+                  <div class="inventory-stock-card-quantity"><strong>{{ item.stockActual }}</strong><span>Stock actual</span></div>
+                  <div class="inventory-stock-card-minimum"><strong>{{ item.stockMinimo }}</strong><span>Stock mínimo</span></div>
+                  <span class="inventory-stock-status" [class.is-low]="item.stockBajo" [class.is-available]="!item.stockBajo">{{ item.stockBajo ? 'Agotado · Reponer' : 'Disponible' }}</span>
+                </article>
+              } @empty { <div class="inventory-empty"><strong>No hay existencias</strong><p>{{ inventory().length ? 'Prueba con otra búsqueda o categoría.' : 'Registra productos para comenzar.' }}</p></div> }
+            </div>
+          </section>
+          <section class="panel section-gap inventory-history-panel">
+            <div class="panel-heading"><div><span class="inventory-section-kicker">TRAZABILIDAD</span><h3>Historial de movimientos</h3><p>Entradas, salidas y cambios de stock recientes.</p></div></div>
+            <div class="table-wrap inventory-history-table"><table aria-label="Historial de movimientos de inventario"><thead><tr><th scope="col">Fecha</th><th scope="col">Producto</th><th scope="col">Tipo</th><th scope="col">Cantidad</th><th scope="col">Stock anterior</th><th scope="col">Stock resultante</th><th scope="col">Motivo</th><th scope="col">Comprobante</th></tr></thead><tbody>
+              @for (movement of inventoryMovements().slice(0, 100); track movement.id) {
+                <tr><td><span class="mobile-cell-label">Fecha</span><span class="mobile-cell-value">{{ movement.creadoEn | date:'short' }}</span></td><td class="strong"><span class="mobile-cell-label">Producto</span><span class="mobile-cell-value">{{ movement.producto }}</span></td><td><span class="mobile-cell-label">Tipo</span><span class="mobile-cell-value"><span class="badge" [class.badge-green]="movement.tipo === 'ENTRADA'" [class.badge-red]="movement.tipo === 'SALIDA'">{{ movement.tipo }}</span></span></td><td><span class="mobile-cell-label">Cantidad</span><span class="mobile-cell-value">{{ movement.cantidad }}</span></td><td><span class="mobile-cell-label">Stock anterior</span><span class="mobile-cell-value">{{ movement.stockAnterior }}</span></td><td><span class="mobile-cell-label">Stock resultante</span><span class="mobile-cell-value">{{ movement.stockResultante }}</span></td><td><span class="mobile-cell-label">Motivo</span><span class="mobile-cell-value">{{ movement.motivo }}</span></td><td><span class="mobile-cell-label">Comprobante</span><span class="mobile-cell-value">{{ movement.ventaId ?? '—' }}</span></td></tr>
+              } @empty { <tr><td colspan="8" class="table-empty">Aún no hay movimientos de inventario.</td></tr> }
+            </tbody></table></div>
+          </section>
+        }
       </main>
     </div>
-  }
-
-  @case ('pos') {
+  }  @case ('pos') {
     <div class="pos-mobile">
-      <section class="pos-camera" aria-label="Escáner de productos">
+      <header class="pos-workspace-heading">
+        <div class="pos-workspace-title"><span class="pos-brand-mark" aria-hidden="true">V</span><span><strong>VendeYA</strong><small>Punto de venta&nbsp;&#183;&nbsp;{{ pointOfSaleSellerName }}</small></span></div>
+        <div class="pos-header-actions">
+        <div class="stock-alerts-anchor">
+          <button type="button" class="stock-alerts-trigger" [class.has-alerts]="inventoryAlertsCount > 0" [attr.aria-expanded]="inventoryAlertsOpen()" aria-controls="inventory-stock-alerts" [attr.aria-label]="inventoryAlertsCount ? 'Abrir alertas de stock: ' + inventoryAlertsCount : 'Abrir alertas de stock'" (click)="toggleInventoryAlerts()" (keydown.escape)="inventoryAlertsOpen.set(false)">
+            <svg class="stock-bell-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" /></svg>
+            @if (inventoryAlertsCount > 0) { <span class="stock-alerts-badge">{{ inventoryAlertsCount > 99 ? '99+' : inventoryAlertsCount }}</span> }
+          </button>
+          @if (inventoryAlertsOpen()) {
+            <button type="button" class="stock-alerts-backdrop" aria-label="Cerrar alertas de stock" (click)="inventoryAlertsOpen.set(false)"></button>
+            <section id="inventory-stock-alerts" class="stock-alerts-panel" role="dialog" aria-label="Alertas de inventario" (keydown.escape)="inventoryAlertsOpen.set(false)">
+              <header class="stock-alerts-panel-heading"><div><h2><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" /></svg> Alertas de inventario <span>({{ inventoryAlertsCount }})</span></h2><p>Productos agotados o por agotarse</p></div><button type="button" aria-label="Cerrar alertas" (click)="inventoryAlertsOpen.set(false)">×</button></header>
+              @if (inventoryAlertsCount) {
+                <div class="stock-alerts-list">
+                  @for (item of outOfStockItems; track item.productoId) {
+                    <article class="stock-alert-row"><div><span class="stock-alert-status is-empty">AGOTADO</span><p><strong>{{ item.producto }}</strong><span>{{ item.codigo }} · Stock: <b>{{ item.stockActual }}</b></span></p></div><button type="button" (click)="openInventoryMovements()" [attr.aria-label]="'Reponer ' + item.producto"><span aria-hidden="true">↻</span> Reponer</button></article>
+                  }
+                  @for (item of lowStockItems; track item.productoId) {
+                    <article class="stock-alert-row"><div><span class="stock-alert-status is-low">STOCK BAJO</span><p><strong>{{ item.producto }}</strong><span>{{ item.codigo }} · Stock: <b>{{ item.stockActual }}</b> / mín. {{ item.stockMinimo }}</span></p></div><button type="button" (click)="openInventoryMovements()" [attr.aria-label]="'Reponer ' + item.producto"><span aria-hidden="true">↻</span> Reponer</button></article>
+                  }
+                </div>
+                <button type="button" class="stock-alerts-footer" (click)="openInventoryMovements()">Ir a Movimientos de Inventario <span aria-hidden="true">→</span></button>
+              } @else {
+                <div class="stock-alerts-empty"><span aria-hidden="true">✓</span><strong>Todo en orden</strong><p>No hay productos que necesiten reposición.</p></div>
+              }
+            </section>
+          }
+        </div>
+        @if (canManageProducts()) {
+          <a class="pos-header-action" routerLink="/configuracion" [queryParams]="{ section: 'business-data' }" aria-label="Abrir ajustes"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/><path d="m19.4 15 .1.1a2 2 0 0 1-2.8 2.8l-.1-.1a2 2 0 0 0-3.4 1.4v.2a2 2 0 0 1-4 0v-.2a2 2 0 0 0-3.4-1.4l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a2 2 0 0 0-1.4-3.4h-.2a2 2 0 0 1 0-4h.2a2 2 0 0 0 1.4-3.4l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a2 2 0 0 0 3.4-1.4v-.2a2 2 0 0 1 4 0v.2a2 2 0 0 0 3.4 1.4l.1-.1a2 2 0 0 1 2.8 2.8l-.1.1a2 2 0 0 0 1.4 3.4h.2a2 2 0 0 1 0 4h-.2a2 2 0 0 0-1.4 3.4Z" transform="translate(1 1) scale(.92)"/></svg></a>
+        }
+        <button type="button" class="pos-header-action pos-logout-action" (click)="logoutFromPointOfSale()" aria-label="Cerrar sesión"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 17l5-5-5-5M15 12H3"/><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"/></svg></button>
+        </div>
+      </header>
+      <section class="pos-camera" [class.is-running]="scannerRunning()" [class.is-paused]="scannerPaused()" aria-label="Escáner de productos">
         @if (scannerOpen()) {
-          <video #scannerVideo class="scanner-video" autoplay muted playsinline aria-label="Vista de la cámara para escanear códigos"></video>
+          <video #scannerVideo class="scanner-video" [class.is-detected]="scannerDetected()" autoplay muted playsinline aria-label="Vista de la cámara para escanear códigos"></video>
           @if (scannerPaused()) {
             <div class="pos-camera-paused" role="status">
               <span aria-hidden="true">◩</span>
@@ -212,137 +463,291 @@
         }
 
         <div class="pos-camera-tools">
-          <details class="pos-sheet pos-menu-sheet" name="pos-sheets">
-            <summary class="pos-tool-button" aria-label="Abrir menú"><span class="pos-tool-open" aria-hidden="true">☰</span><span class="pos-tool-close" aria-hidden="true">×</span></summary>
-            <div class="pos-sheet-panel pos-menu-panel">
-              <div class="pos-sheet-heading"><span class="pos-sheet-grabber"></span><h2>Menú</h2><p>Accesos del punto de venta</p></div>
-              <a class="pos-menu-link" routerLink="/dashboard"><span>⌂</span><span><strong>Dashboard</strong><small>Resumen del negocio</small></span><b>›</b></a>
-              @if (canManageProducts()) {
-                <a class="pos-menu-link" routerLink="/productos"><span>▦</span><span><strong>Productos</strong><small>Administrar catálogo</small></span><b>›</b></a>
-                <a class="pos-menu-link" routerLink="/categorias"><span>▤</span><span><strong>Categorías</strong><small>Organizar el catálogo</small></span><b>›</b></a>
-                <a class="pos-menu-link" routerLink="/inventario"><span>▤</span><span><strong>Inventario</strong><small>Gestionar productos</small></span><b>›</b></a>
-              }
-              <a class="pos-menu-link" routerLink="/ventas"><span>◷</span><span><strong>Historial de ventas</strong><small>Ver ventas anteriores</small></span><b>›</b></a>
-              @if (canManageProducts()) {
-                <a class="pos-menu-link" routerLink="/metodos-pago"><span>◉</span><span><strong>Métodos de pago</strong><small>Administrar cobros</small></span><b>›</b></a>
-                <a class="pos-menu-link" routerLink="/vendedores"><span>♙</span><span><strong>Vendedores</strong><small>Gestionar equipo</small></span><b>›</b></a>
-                <a class="pos-menu-link" routerLink="/reportes"><span>▥</span><span><strong>Reportes</strong><small>Consultar resultados</small></span><b>›</b></a>
-                <a class="pos-menu-link" routerLink="/configuracion"><span>⚙</span><span><strong>Ajustes</strong><small>Configurar el negocio</small></span><b>›</b></a>
-              }
-            </div>
-          </details>
-
-          <details class="pos-sheet pos-catalog-sheet" name="pos-sheets">
-            <summary class="pos-tool-button" aria-label="Abrir catálogo"><span class="pos-tool-open" aria-hidden="true">▦</span><span class="pos-tool-close" aria-hidden="true">×</span></summary>
-            <div class="pos-sheet-panel pos-catalog-panel">
-              <div class="pos-sheet-heading"><span class="pos-sheet-grabber"></span><h2>Catálogo de productos</h2><p>Selecciona un producto para agregarlo a la orden.</p></div>
-              <input class="search-input search-wide" [(ngModel)]="searchTerm" name="posSearch" placeholder="⌕  Buscar producto…" aria-label="Buscar producto en el catálogo">
-              <div class="pos-products">
-                @for (product of filteredProducts; track product.id) {
-                  <button type="button" class="pos-product" (click)="addToCart(product)">
-                    <span class="pos-product-icon">{{ product.nombre.slice(0, 1) }}</span>
-                    <span class="pos-product-name"><strong>{{ product.nombre }}</strong><small>{{ product.codigo }}</small></span>
-                    <span class="pos-product-price">{{ product.precioVenta | currency:'PEN':'symbol':'1.2-2' }}<small>Agregar +</small></span>
-                  </button>
-                } @empty { <div class="table-empty">No hay productos disponibles o no coinciden con la búsqueda.</div> }
+          <div class="pos-camera-nav">
+            <details #posMenuSheet class="pos-sheet pos-menu-sheet" name="pos-sheets">
+              <button class="pos-sheet-dismiss" type="button" aria-label="Cerrar acciones de venta" (click)="closeMenuSheet()"></button>
+              <summary class="pos-tool-button" aria-label="Abrir acciones de venta"><span class="pos-tool-open pos-hamburger" aria-hidden="true"><span></span><span></span><span></span></span></summary>
+              <div class="pos-sheet-panel pos-menu-panel">
+                <div class="pos-sheet-heading" (pointerdown)="startPosSheetDrag($event)" (pointermove)="movePosSheetDrag($event)" (pointerup)="endPosSheetDrag($event)" (pointercancel)="endPosSheetDrag($event, true)"><span class="pos-sheet-grabber"></span><h2>Acciones de venta</h2><p>Desliza hacia abajo para volver</p></div>
+                @if (canManageProducts()) {
+                  <a class="pos-menu-link" routerLink="/inventario"><span>▤</span><span><strong>Inventario</strong><small>Gestionar productos</small></span><b>›</b></a>
+                }
+                <a class="pos-menu-link" routerLink="/ventas"><span>◷</span><span><strong>Historial de ventas</strong><small>Ver ventas anteriores</small></span><b>›</b></a>
+                @if (canManageProducts()) {
+                  <a class="pos-menu-link" routerLink="/configuracion"><span>⚙</span><span><strong>Ajustes</strong><small>Configurar el negocio</small></span><b>›</b></a>
+                }
               </div>
-            </div>
-          </details>
+            </details>
 
-          @if (scannerOpen()) {
-            <button type="button" class="pos-tool-button pos-pause-button" (click)="toggleScannerPause()" [disabled]="!scannerRunning()" [attr.aria-label]="scannerPaused() ? 'Reanudar cámara' : 'Pausar cámara'">
-              {{ scannerPaused() ? '▶' : 'Ⅱ' }}
-            </button>
-            @if (scannerCameras().length > 1) {
-              <label class="pos-camera-picker" aria-label="Cambiar cámara">
-                <span aria-hidden="true">⟳</span>
-                <select aria-label="Seleccionar cámara" [ngModel]="selectedCameraId()" (ngModelChange)="changeScannerCamera($event)">
-                  @for (camera of scannerCameras(); track camera.deviceId; let index = $index) {
-                    <option [value]="camera.deviceId">{{ camera.label || 'Cámara ' + (index + 1) }}</option>
+            <details #posCatalogSheet class="pos-sheet pos-catalog-sheet" name="pos-sheets">
+              <button class="pos-sheet-dismiss" type="button" aria-label="Cerrar catálogo de productos" (click)="closeCatalogSheet()"></button>
+              <summary class="pos-tool-button" aria-label="Abrir catálogo"><span class="pos-tool-open" aria-hidden="true"><svg class="pos-tool-icon" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg></span></summary>
+              <div class="pos-sheet-panel pos-catalog-panel">
+                <div class="pos-sheet-heading" (pointerdown)="startPosSheetDrag($event)" (pointermove)="movePosSheetDrag($event)" (pointerup)="endPosSheetDrag($event)" (pointercancel)="endPosSheetDrag($event, true)"><span class="pos-sheet-grabber"></span><h2>Catálogo de productos</h2><p>Desliza hacia abajo para volver</p></div>
+                <input class="search-input search-wide" [(ngModel)]="searchTerm" name="posSearch" placeholder="⌕  Buscar producto…" aria-label="Buscar producto en el catálogo">
+                <div class="pos-category-filters" role="group" aria-label="Filtrar productos por categoría">
+                  <button type="button" class="pos-category-chip" [class.is-active]="selectedPosCategoryId === null" [attr.aria-pressed]="selectedPosCategoryId === null" (click)="selectPosCategory(null)">Todas</button>
+                  @for (category of posCategories; track category.id) {
+                    <button type="button" class="pos-category-chip" [class.is-active]="selectedPosCategoryId === category.id" [attr.aria-pressed]="selectedPosCategoryId === category.id" (click)="selectPosCategory(category.id)">{{ category.nombre }}</button>
                   }
-                </select>
-              </label>
-            }
-            <button type="button" class="pos-tool-button pos-stop-button" (click)="stopScanner()" aria-label="Cerrar cámara">×</button>
-          }
-        </div>
-
-        @if (scannerOpen() && !scannerPaused()) { <div class="pos-camera-hint">Apunta al código de barras</div> }
-        @if (scannerMessage()) { <p class="scanner-message pos-scanner-message" role="status">{{ scannerMessage() }}</p> }
-        @if (unmatchedBarcode()) {
-          <div class="scanner-unmatched pos-scanner-unmatched" role="alert">
-            <span>No existe un producto activo con el código <strong>{{ unmatchedBarcode() }}</strong>.</span>
-            @if (canManageProducts()) {
-              <button type="button" class="small-action" (click)="registerScannedProduct()">Registrar producto</button>
-            } @else {
-              <span>Solicita al administrador que registre el producto.</span>
+                </div>
+                @if (posCategoryError()) { <p class="inline-help" role="status">{{ posCategoryError() }}</p> }
+                <form class="pos-manual-barcode" (ngSubmit)="lookupManualBarcode()">
+                  <label for="pos-manual-barcode">Código de barras</label>
+                  <div>
+                    <input id="pos-manual-barcode" [(ngModel)]="manualBarcode" name="manualBarcode" autocomplete="off" inputmode="numeric" placeholder="Escribe o pega el código">
+                    <button type="submit" class="button button-primary" [disabled]="!manualBarcode.trim() || barcodeLookupPending()">Buscar</button>
+                  </div>
+                  @if (manualLookupMessage()) { <p role="status">{{ manualLookupMessage() }}</p> }
+                  @if (unmatchedBarcode() && canManageProducts()) {
+                    <button type="button" class="pos-manual-register" (click)="registerScannedProduct()">Registrar este producto</button>
+                  }
+                </form>
+                <div class="pos-products">
+                  @for (product of filteredProducts; track product.id) {
+                    <button type="button" class="pos-product" (click)="addToCart(product)">
+                      @if (product.imagen) { <img class="pos-product-icon" [src]="product.imagen" [alt]="product.nombre"> } @else { <span class="pos-product-icon">{{ product.nombre.slice(0, 1) }}</span> }
+                      <span class="pos-product-name"><strong>{{ product.nombre }}</strong><small>{{ product.codigo }}</small></span>
+                      <span class="pos-product-price">{{ product.precioVenta | currency:currencyCode:currencySymbol:'1.2-2' }}{{ product.unidadVenta === 'KILOGRAMO' ? ' / kg' : '' }}<small>Agregar +</small></span>
+                    </button>
+                  } @empty { <div class="table-empty">No hay productos disponibles o no coinciden con la búsqueda.</div> }
+                </div>
+                @if (searchTerm.trim() && !filteredProducts.length && !canManageProducts()) {
+                  <div class="pos-request-product">
+                    @if (productRegistrationRequestSentFor() === 'name:' + searchTerm.trim().toLocaleLowerCase('es')) {
+                      <p role="status">{{ productRegistrationRequestConfirmation() }}</p>
+                    } @else {
+                      <p>No encontramos “{{ searchTerm.trim() }}” en el catálogo.</p>
+                      <button type="button" class="button button-primary"
+                        [disabled]="productRegistrationRequestSubmitting()"
+                        (click)="requestProductRegistrationByName()">
+                        {{ productRegistrationRequestSubmitting() ? 'ENVIANDO…' : 'SOLICITAR REGISTRO' }}
+                      </button>
+                    }
+                  </div>
+                }
+              </div>
+            </details>
+          </div>
+          <div class="pos-camera-actions">
+            @if (scannerOpen()) {
+              @if (scannerTorchSupported()) {
+                <button type="button" class="pos-tool-button pos-torch-button" (click)="toggleScannerTorch()" [class.is-on]="scannerTorchEnabled()" [attr.aria-pressed]="scannerTorchEnabled()" [attr.aria-label]="scannerTorchEnabled() ? 'Apagar linterna' : 'Encender linterna'">
+                  <svg class="pos-tool-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M13.2 2 5 13h5l-.8 9L19 10h-5l-.8-8Z"/></svg>
+                  @if (scannerTorchEnabled()) { <span class="pos-torch-state">ON</span> }
+                </button>
+              }
+              <button type="button" class="pos-tool-button pos-pause-button" (click)="toggleScannerPause()" [disabled]="!scannerRunning()" [attr.aria-label]="scannerPaused() ? 'Reanudar cámara' : 'Pausar cámara'">
+                @if (scannerPaused()) {
+                  <svg class="pos-tool-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m8 5 12 7-12 7V5Z"/></svg>
+                } @else {
+                  <svg class="pos-tool-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>
+                }
+              </button>
+              @if (scannerCameras().length > 1) {
+                <div class="pos-camera-picker" aria-label="Cambiar cámara"><app-option-picker icon="camera" ariaLabel="Seleccionar cámara" [options]="cameraOptions" [ngModel]="selectedCameraId()" (ngModelChange)="changeScannerCamera($event)"  /></div>
+              }
+              <button type="button" class="pos-tool-button pos-stop-button" (click)="stopScanner()" aria-label="Cerrar cámara">
+                <svg class="pos-tool-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>
+              </button>
             }
           </div>
-        }
+        </div>
+
+        @if (scannerMessage()) { <p class="scanner-message pos-scanner-message" role="status">{{ scannerMessage() }}</p> }
         @if (scannerError()) { <p class="scanner-error pos-scanner-error" role="alert">{{ scannerError() }}</p> }
       </section>
+      @if (unmatchedBarcode()) {
+        <div class="scanner-unmatched pos-scanner-unmatched" role="alert">
+          <span>Código no encontrado: <strong>{{ unmatchedBarcode() }}</strong>.</span>
+          @if (canManageProducts()) {
+            <button type="button" class="small-action" (click)="registerScannedProduct()">AGREGAR</button>
+          } @else {
+            @if (productRegistrationRequestSentFor() === unmatchedBarcode()) {
+              <span role="status">{{ productRegistrationRequestConfirmation() }}</span>
+            } @else {
+              <button type="button" class="small-action"
+                [disabled]="productRegistrationRequestSubmitting()"
+                (click)="requestProductRegistration()">
+                {{ productRegistrationRequestSubmitting() ? 'ENVIANDO…' : 'SOLICITAR REGISTRO' }}
+              </button>
+            }
+          }
+          <button type="button" class="scanner-notice-dismiss" (click)="dismissUnmatchedBarcode()" aria-label="Cerrar aviso">×</button>
+        </div>
+      }
 
-      <section class="pos-order" aria-label="Artículos de la venta">
+      <section class="pos-order" [class.cart-feedback]="cartFeedback()" aria-label="Artículos de la venta">
         <header class="pos-order-heading">
           <div class="pos-order-title">
             <h2>Artículos</h2>
-            <span>{{ cart().length }} items</span>
+            <span>{{ cartItemCount }} {{ cartItemCount === 1 ? 'artículo' : 'artículos' }}</span>
           </div>
-          <div class="pos-order-total"><small>TOTAL</small><strong>{{ cartTotal | currency:'PEN':'symbol':'1.2-2' }}</strong></div>
-          <button type="button" class="pos-clear-button" (click)="cart.set([])" [disabled]="!cart().length">Limpiar</button>
+          <div class="pos-order-total"><small>TOTAL</small><strong>{{ cartTotal | currency:currencyCode:currencySymbol:'1.2-2' }}</strong></div>
+          <button type="button" class="pos-clear-button" (click)="clearCart()" [disabled]="!cart().length">LIMPIAR</button>
         </header>
 
         <div class="pos-cart-lines">
           @for (line of cart(); track line.product.id) {
-            <article class="pos-cart-line">
-              <span class="pos-cart-thumb" aria-hidden="true">{{ line.product.nombre.slice(0, 1) }}</span>
-              <div class="pos-cart-product"><strong>{{ line.product.nombre }}</strong><small>{{ line.product.precioVenta | currency:'PEN':'symbol':'1.2-2' }}</small></div>
+            <article class="pos-cart-line" [class.cart-line-feedback]="cartFeedbackProductId() === line.product.id">
+              @if (line.product.imagen) { <img class="pos-cart-thumb" [src]="line.product.imagen" [alt]="line.product.nombre"> } @else { <span class="pos-cart-thumb" aria-hidden="true">{{ line.product.nombre.slice(0, 1) }}</span> }
+              <div class="pos-cart-product"><strong>{{ line.product.nombre }}</strong><small>{{ line.product.precioVenta | currency:currencyCode:currencySymbol:'1.2-2' }}{{ line.product.unidadVenta === 'KILOGRAMO' ? ' / kg' : '' }}</small></div>
               <div class="pos-quantity-control">
-                <button type="button" (click)="changeQuantity(line.product.id, line.quantity - 1)" [attr.aria-label]="'Disminuir cantidad de ' + line.product.nombre">−</button>
-                <span>{{ line.quantity }}</span>
-                <button type="button" (click)="changeQuantity(line.product.id, line.quantity + 1)" [disabled]="line.quantity >= stockFor(line.product.id)" [attr.aria-label]="'Aumentar cantidad de ' + line.product.nombre">+</button>
+                <button type="button" (click)="changeQuantity(line.product.id, line.quantity - quantityStep(line.product))" [attr.aria-label]="'Disminuir cantidad de ' + line.product.nombre">−</button>
+                @if (line.product.unidadVenta === 'KILOGRAMO') {
+                  <label class="pos-weight-input">
+                    <input type="number" min="0.001" step="0.001" [value]="line.quantity" [attr.aria-label]="'Peso de ' + line.product.nombre + ' en kilogramos'" (change)="updateQuantityFromInput(line.product, $event)">
+                    <span>kg</span>
+                  </label>
+                } @else {
+                  <span>{{ line.quantity }}</span>
+                }
+                <button type="button" (click)="changeQuantity(line.product.id, line.quantity + quantityStep(line.product))" [disabled]="line.quantity >= stockFor(line.product.id)" [attr.aria-label]="'Aumentar cantidad de ' + line.product.nombre">+</button>
               </div>
-              <strong class="pos-line-subtotal">{{ line.product.precioVenta * line.quantity | currency:'PEN':'symbol':'1.2-2' }}</strong>
+              <strong class="pos-line-subtotal">{{ line.product.precioVenta * line.quantity | currency:currencyCode:currencySymbol:'1.2-2' }}</strong>
+              <button type="button" class="pos-remove-line" (click)="removeFromCart(line.product.id)" [attr.aria-label]="'Quitar ' + line.product.nombre + ' del carrito'">×</button>
             </article>
           } @empty {
             <div class="pos-cart-empty"><span aria-hidden="true">▢</span><strong>Lista vacía</strong><p>Los productos escaneados con la cámara aparecerán en esta lista.</p></div>
           }
         </div>
 
-        <details class="pos-sheet pos-review-sheet" name="pos-sheets">
+        <details #checkoutSheet class="pos-sheet pos-review-sheet" name="pos-sheets">
           <summary class="pos-review-button" [class.is-empty]="!cart().length">
-            <span class="pos-review-open-label">▤ <span>Revisar Orden</span></span>
-            <span class="pos-review-close-label" aria-label="Cerrar revisión">×</span>
+            <span class="pos-review-open-label"><svg class="pos-review-basket" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9h18l-2 11H5L3 9Z"/><path d="m8 9 4-6 4 6M9 13v3M15 13v3"/></svg><span>REVISAR ORDEN</span></span>
+            <span class="pos-review-close-label" aria-hidden="true">×</span>
           </summary>
           <div class="pos-sheet-panel pos-review-panel">
-            <div class="pos-sheet-heading"><span class="pos-sheet-grabber"></span><h2>Revisar Orden</h2><p>Confirma los datos antes de cobrar.</p></div>
-            <div class="pos-review-lines">
+            <header class="checkout-header">
+              <button type="button" class="checkout-back" (click)="closeCheckout()" aria-label="Volver al carrito">‹</button>
+              <div><h2>Revisar Orden</h2><p>Confirma los datos antes de cobrar.</p></div>
+              <button type="button" class="checkout-close" (click)="closeCheckout()" aria-label="Cerrar revisión">×</button>
+            </header>
+            <div class="checkout-scroll-content">
+            <section class="checkout-summary-card" aria-label="Resumen de la orden">
+              <div class="checkout-summary-heading"><strong>Tu orden</strong><span>{{ cartItemCount }} {{ cartItemCount === 1 ? 'unidad' : 'unidades' }}</span></div>
+              <div class="pos-review-lines">
               @for (line of cart(); track line.product.id) {
-                <div><span>{{ line.product.nombre }} ×{{ line.quantity }}</span><strong>{{ line.product.precioVenta * line.quantity | currency:'PEN':'symbol':'1.2-2' }}</strong></div>
+                <div><span>{{ line.product.nombre }} ×{{ line.quantity }}</span><strong>{{ line.product.precioVenta * line.quantity | currency:currencyCode:currencySymbol:'1.2-2' }}</strong></div>
               } @empty { <p>Agrega productos para continuar.</p> }
+              </div>
+              <div class="checkout-tax-breakdown" aria-label="Desglose de impuestos">
+                <div><span>Subtotal (sin IGV)</span><strong>{{ cartSubtotal | currency:currencyCode:currencySymbol:'1.2-2' }}</strong></div>
+                @if (saleDiscount > 0) { <div><span>Descuento</span><strong>− {{ saleDiscount | currency:currencyCode:currencySymbol:'1.2-2' }}</strong></div> }
+                <div><span>IGV (18%)</span><strong>{{ cartIgv | currency:currencyCode:currencySymbol:'1.2-2' }}</strong></div>
+              </div>
+              <div class="checkout-summary-total"><span>Total a cobrar</span><strong>{{ cartTotal | currency:currencyCode:currencySymbol:'1.2-2' }}</strong></div>
+            </section>
+            <div class="form-label checkout-seller">
+              <span>Vendedor</span>
+              <app-option-picker name="saleSeller" [(ngModel)]="selectedSellerId" [options]="sellerOptions" ariaLabel="Vendedor de la venta" />
             </div>
-            <label class="form-label">Vendedor
-              <select name="saleSeller" [(ngModel)]="selectedSellerId">
-                @for (seller of sellers(); track seller.id) { <option [ngValue]="seller.id">{{ seller.nombres }} {{ seller.apellidos }}</option> }
-              </select>
-            </label>
-            <div class="cart-summary">
-              <div><span>Subtotal</span><strong>{{ cartSubtotal | currency:'PEN':'symbol':'1.2-2' }}</strong></div>
-              <label><span>Descuento</span><input name="saleDiscount" type="number" min="0" [max]="cartSubtotal" step="0.01" [(ngModel)]="saleDiscount"></label>
-              <div class="total-row"><span>Total a cobrar</span><strong>{{ cartTotal | currency:'PEN':'symbol':'1.2-2' }}</strong></div>
-            </div>
+            <label class="checkout-discount"><span>Descuento</span><input name="saleDiscount" type="number" min="0" [max]="cartSubtotal" step="0.01" [(ngModel)]="saleDiscount"></label>
+            <section class="checkout-payment" aria-label="Seleccionar método de pago">
+              <h3>Método de pago</h3>
+              <div class="primary-payment-grid" role="group" aria-label="Métodos principales">
+                @for (payment of primaryPaymentOptions; track payment.name) {
+                  @let method = primaryPaymentMethod(payment.name);
+                  <button type="button" class="primary-payment-tile" [class.cash]="payment.className === 'cash'"
+                    [class.yape]="payment.className === 'yape'" [class.plin]="payment.className === 'plin'"
+                    [class.card]="payment.className === 'card'"
+                    [class.is-selected]="method?.id === selectedPaymentMethodId" [disabled]="!method"
+                    [attr.aria-pressed]="method?.id === selectedPaymentMethodId"
+                    [attr.aria-label]="method ? payment.name : payment.name + ' no disponible'"
+                    (click)="selectPrimaryPayment(payment.name)">
+                    <span class="primary-payment-icon" aria-hidden="true">
+                      @if (payment.className === 'card') {
+                        <svg viewBox="0 0 24 24" focusable="false">
+                          <rect x="3" y="5.5" width="18" height="13" rx="2.5"></rect>
+                          <path d="M3.5 10h17M7 15.5h3"></path>
+                        </svg>
+                      } @else {
+                        {{ payment.icon }}
+                      }
+                    </span>
+                    <strong>{{ payment.name }}</strong>
+                    @if (!method) { <small>No activo</small> }
+                  </button>
+                }
+              </div>
+              @if (additionalPaymentMethods.length) {
+                <div class="secondary-payment-select">
+                  <span>Otros métodos</span>
+                  <app-option-picker name="otherPaymentMethod" [ngModel]="selectedAdditionalPaymentId" (ngModelChange)="selectPaymentMethod($event)" [options]="additionalPaymentOptions" ariaLabel="Otros métodos de pago" />
+                </div>
+              }
+            </section>
             <div class="payment-fields">
-              <label class="form-label">Método de pago
-                <select name="paymentMethod" [(ngModel)]="selectedPaymentMethodId">
-                  @for (method of paymentMethods(); track method.id) { <option [ngValue]="method.id">{{ method.nombre }}</option> }
-                </select>
-              </label>
-              @if (requiresPaymentReference()) {
-                <label class="form-label">Referencia de pago<input name="paymentReference" [(ngModel)]="paymentReference" placeholder="Código de operación"></label>
+              @if (isQrPayment) {
+                @if (!selectedPaymentMethodQrImage) {
+                  <section class="payment-qr-missing" role="status">
+                    <strong>Este método no tiene un QR configurado.</strong>
+                    @if (canManageProducts()) {
+                      <a routerLink="/metodos-pago">Administrar métodos de pago →</a>
+                    } @else {
+                      <p>Solicita al administrador que configure el QR en Ajustes.</p>
+                    }
+                  </section>
+                }
+              }
+              @if (selectedPaymentMethodQrImage; as qrImage) {
+                <section class="payment-qr-prompt" [class.is-yape]="selectedPrimaryPaymentName === 'Yape'"
+                  [class.is-plin]="selectedPrimaryPaymentName === 'Plin'" aria-label="Pago con código QR">
+                  <h3>Escanea para pagar</h3>
+                  <img [src]="qrImage" [alt]="'Código QR de ' + selectedPaymentMethodName">
+                  <p>Verifica el pago en la aplicación antes de confirmar la venta.</p>
+                </section>
+              }
+              @if (isCashPayment) {
+                <section class="cash-payment-fields" aria-label="Pago en efectivo">
+                  <label class="form-label">Monto recibido
+                    <span class="cash-amount-input"><span>{{ currencySymbol }}</span><input name="cashReceived" type="number" min="0" step="0.01" inputmode="decimal" [(ngModel)]="cashReceived" [attr.aria-invalid]="cashReceived !== null && !cashPaymentValid"></span>
+                  </label>
+                  <div class="cash-quick-amounts" role="group" aria-label="Montos rápidos">
+                    @for (amount of [5, 10, 20, 50, 100, 200]; track amount) {
+                      <button type="button" [class.is-selected]="cashReceived === amount"
+                        [attr.aria-pressed]="cashReceived === amount" (click)="cashReceived = amount">
+                        {{ currencySymbol }}{{ amount }}
+                      </button>
+                    }
+                  </div>
+                  @if (cashReceived !== null && cashPaymentValid) {
+                    <div class="cash-change-banner" role="status"><span>Vuelto</span><strong>{{ cashChange | currency:currencyCode:currencySymbol:'1.2-2' }}</strong></div>
+                  } @else if (cashReceived !== null) {
+                    <p class="cash-amount-error" role="alert">Falta {{ (cartTotal - cashReceived) | currency:currencyCode:currencySymbol:'1.2-2' }} para completar el pago.</p>
+                  }
+                </section>
+              }
+              @if (isCardPayment) {
+                <section class="card-payment-fields" aria-label="Datos del pago con tarjeta">
+                  <fieldset>
+                    <legend>Tipo de tarjeta</legend>
+                    <div class="card-type-options">
+                      <label><input type="radio" name="cardType" value="Débito" [(ngModel)]="cardType"> Débito</label>
+                      <label><input type="radio" name="cardType" value="Crédito" [(ngModel)]="cardType"> Crédito</label>
+                    </div>
+                  </fieldset>
+                  <label class="form-label">Últimos 4 dígitos
+                    <input name="cardLastFour" type="text" inputmode="numeric" autocomplete="off" maxlength="4" pattern="[0-9]{4}" [(ngModel)]="cardLastFour" placeholder="1234">
+                  </label>
+                  <label class="form-label">Número de operación
+                    <input name="cardOperationNumber" type="text" autocomplete="off" maxlength="40" [(ngModel)]="cardOperationNumber" placeholder="Código del voucher">
+                  </label>
+                </section>
+              }
+              @if (showsPaymentReference() && !isCardPayment && !isCashPayment) {
+                <label class="form-label">Referencia de pago{{ requiresPaymentReference() ? ' (obligatoria)' : ' (opcional)' }}<input name="paymentReference" [(ngModel)]="paymentReference" [required]="requiresPaymentReference()" placeholder="Código de operación"></label>
               }
             </div>
             @if (!sellers().length) { <p class="inline-help">Registra un vendedor antes de cobrar. <a routerLink="/vendedores">Crear vendedor →</a></p> }
-            <button class="button button-primary checkout-button" type="button" (click)="completeSale()" [disabled]="!cart().length || !sellers().length || !paymentMethods().length">Cobrar {{ cartTotal | currency:'PEN':'symbol':'1.2-2' }}</button>
+            @if (!paymentMethods().length) { <p class="inline-help">Activa al menos un método de pago en Ajustes.</p> }
+            </div>
+            <footer class="checkout-footer">
+            <button class="button button-primary checkout-button" type="button" (click)="completeSale()" [disabled]="!canCompleteSale">
+              {{ saleSubmitting() ? 'Guardando venta…' : 'Confirmar Venta' }}
+              @if (!saleSubmitting()) { <strong>{{ cartTotal | currency:currencyCode:currencySymbol:'1.2-2' }}</strong> }
+            </button>
+            </footer>
           </div>
         </details>
       </section>
@@ -352,22 +757,39 @@
   @case ('ventas') {
     <div class="sales-page">
       <header class="sales-topbar">
-        <a class="sales-back" routerLink="/pos" aria-label="Volver al punto de venta"><span aria-hidden="true">‹</span></a>
+        <a class="sales-back" [routerLink]="homePath" [attr.aria-label]="homeLabel"><span aria-hidden="true">‹</span></a>
         <h2>Ventas</h2>
-        <a class="sales-new-sale" routerLink="/pos">＋ <span>Nueva venta</span></a>
+        @if (canCreateSale) {
+          <a class="sales-new-sale" routerLink="/pos">＋ <span>Nueva venta</span></a>
+        }
       </header>
 
       <main class="sales-content">
         <section class="sales-summary" aria-label="Resumen del historial">
-          <div>
-            <span>Historial de ventas</span>
-            <strong>{{ sales().length }}</strong>
+          <div class="sales-summary-metric">
+            <span>Ventas completadas</span>
+            <strong>{{ filteredCompletedSalesCount }}</strong>
           </div>
-          <p>{{ sales().length === 1 ? 'comprobante registrado' : 'comprobantes registrados' }}</p>
+          <div class="sales-summary-metric">
+            <span>Ingresos registrados</span>
+            <strong>{{ filteredSalesRevenue | currency:currencyCode:currencySymbol:'1.2-2' }}</strong>
+          </div>
+          <div class="sales-summary-metric sales-summary-profit">
+            <span>Ganancia</span>
+            <strong>{{ filteredSalesProfit | currency:currencyCode:currencySymbol:'1.2-2' }}</strong>
+          </div>
+          <p>La ganancia es venta menos costo registrado. Las ventas anuladas no se incluyen.</p>
         </section>
 
+        <div class="sales-period-filters" role="group" aria-label="Filtrar ventas por periodo">
+          <button type="button" [class.is-active]="selectedSalesPeriod() === 'TODAY'" [attr.aria-pressed]="selectedSalesPeriod() === 'TODAY'" (click)="selectSalesPeriod('TODAY')">Hoy</button>
+          <button type="button" [class.is-active]="selectedSalesPeriod() === 'WEEK'" [attr.aria-pressed]="selectedSalesPeriod() === 'WEEK'" (click)="selectSalesPeriod('WEEK')">Semana</button>
+          <button type="button" [class.is-active]="selectedSalesPeriod() === 'MONTH'" [attr.aria-pressed]="selectedSalesPeriod() === 'MONTH'" (click)="selectSalesPeriod('MONTH')">Mes</button>
+          <button type="button" [class.is-active]="selectedSalesPeriod() === 'ALL'" [attr.aria-pressed]="selectedSalesPeriod() === 'ALL'" (click)="selectSalesPeriod('ALL')">Todas</button>
+        </div>
+
         <section class="sales-list" aria-label="Ventas registradas">
-          @for (sale of sales(); track sale.id) {
+          @for (sale of filteredSales; track sale.id) {
             <article class="sales-card">
               <div class="sales-card-heading">
                 <div>
@@ -380,102 +802,389 @@
                 <div><span>Fecha</span><strong>{{ sale.fechaVenta | date:'short' }}</strong></div>
                 <div><span>Vendedor</span><strong>{{ sale.vendedor }}</strong></div>
                 <div><span>Pago</span><strong>{{ paymentNames(sale) }}</strong></div>
-                <div class="sales-total"><span>Total</span><strong>{{ sale.total | currency:'PEN':'symbol':'1.2-2' }}</strong></div>
+                <div><span>Ganancia</span><strong>{{ sale.ganancia | currency:currencyCode:currencySymbol:'1.2-2' }}</strong></div>
+                <div class="sales-total"><span>Total</span><strong>{{ sale.total | currency:currencyCode:currencySymbol:'1.2-2' }}</strong></div>
               </div>
               <div class="sales-actions">
+                <button type="button" class="sales-action sales-details" (click)="openSaleDetails(sale)">Ver detalle</button>
                 <button type="button" class="sales-action sales-print" (click)="printReceipt(sale)">Imprimir</button>
-                @if (sale.estado === 'COMPLETADA') {
+                @if (sale.estado === 'COMPLETADA' && canCancelSales()) {
                   <button type="button" class="sales-action sales-cancel" (click)="cancelSale(sale)">Anular</button>
                 }
               </div>
             </article>
           } @empty {
-            <div class="sales-empty"><span aria-hidden="true">◷</span><strong>Todavía no hay ventas registradas</strong><p>Las operaciones aparecerán aquí al completar una venta.</p></div>
+            <div class="sales-empty"><span aria-hidden="true">◷</span><strong>{{ sales().length ? 'No hay ventas en este periodo' : 'Todavía no hay ventas registradas' }}</strong><p>{{ sales().length ? 'Prueba otro filtro para consultar más comprobantes.' : 'Las operaciones aparecerán aquí al completar una venta.' }}</p></div>
           }
         </section>
       </main>
+
+      <dialog #saleDetailsDialog class="sale-details-dialog" aria-label="Detalle de venta" aria-labelledby="sale-details-title" (close)="onSaleDetailsClosed()">
+        @if (selectedSale(); as sale) {
+          <section class="sale-details-sheet">
+            <header class="sale-details-heading">
+              <div>
+                <span>Detalle de venta</span>
+                <h3 id="sale-details-title">{{ sale.numeroComprobante }}</h3>
+              </div>
+              <button type="button" class="sale-details-close" aria-label="Cerrar detalle" (click)="closeSaleDetails()">×</button>
+            </header>
+            <div class="sale-details-meta">
+              <div><span>Fecha</span><strong>{{ sale.fechaVenta | date:'medium' }}</strong></div>
+              <div><span>Vendedor</span><strong>{{ sale.vendedor }}</strong></div>
+              <div><span>Estado</span><strong>{{ sale.estado }}</strong></div>
+              <div><span>Pago</span><strong>{{ paymentNames(sale) }}</strong></div>
+            </div>
+            <div class="sale-details-items">
+              <h4>Productos</h4>
+              @for (line of sale.detalles; track $index) {
+                <article class="sale-details-item">
+                  <div>
+                    <strong>{{ line.producto }}</strong>
+                    <span>{{ line.cantidad }} × {{ line.precioUnitario | currency:currencyCode:currencySymbol:'1.2-2' }}</span>
+                  </div>
+                  <strong>{{ line.subtotal | currency:currencyCode:currencySymbol:'1.2-2' }}</strong>
+                </article>
+              } @empty {
+                <p class="sale-details-empty">Esta venta no contiene líneas de detalle.</p>
+              }
+            </div>
+            @if (sale.motivoAnulacion) {
+              <p class="sale-cancellation-reason"><strong>Motivo de anulación:</strong> {{ sale.motivoAnulacion }}</p>
+            }
+            <div class="sale-details-breakdown">
+              <div><span>Subtotal (sin IGV)</span><strong>{{ sale.subtotal | currency:currencyCode:currencySymbol:'1.2-2' }}</strong></div>
+              @if (sale.descuento > 0) { <div><span>Descuento</span><strong>− {{ sale.descuento | currency:currencyCode:currencySymbol:'1.2-2' }}</strong></div> }
+              <div><span>IGV (18%)</span><strong>{{ sale.impuesto | currency:currencyCode:currencySymbol:'1.2-2' }}</strong></div>
+            </div>
+            <div class="sale-details-total"><span>Total</span><strong>{{ sale.total | currency:currencyCode:currencySymbol:'1.2-2' }}</strong></div>
+            <footer class="sale-details-actions">
+              <button type="button" class="sales-action sales-print" (click)="printReceipt(sale)">Imprimir comprobante</button>
+              @if (sale.estado === 'COMPLETADA' && canCancelSales()) {
+                <button type="button" class="sales-action sales-cancel" (click)="cancelSale(sale)">Anular venta</button>
+              }
+            </footer>
+          </section>
+        }
+      </dialog>
     </div>
   }
 
   @case ('vendedores') {
-    <div class="page-heading"><div><span class="eyebrow">EQUIPO</span><h2>Vendedores</h2><p>Asocia cada vendedor con su identidad de Keycloak.</p></div></div>
-    <div class="content-grid">
-      <section class="panel">
-        <div class="panel-heading"><div><h3>Equipo registrado</h3><p>{{ sellers().length }} vendedores</p></div></div>
-        <div class="table-wrap"><table><thead><tr><th>Nombre</th><th>Correo</th><th>Identidad Keycloak</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>
-          @for (seller of sellers(); track seller.id) { <tr><td class="strong">{{ seller.nombres }} {{ seller.apellidos }}</td><td>{{ seller.correo }}</td><td class="code-cell">{{ seller.identidadKeycloak }}</td><td><span class="badge" [class.badge-green]="seller.activo" [class.badge-gray]="!seller.activo">{{ seller.activo ? 'Activo' : 'Inactivo' }}</span></td><td><button type="button" class="small-action" (click)="toggleSeller(seller)">{{ seller.activo ? 'Desactivar' : 'Activar' }}</button></td></tr> }
-          @empty { <tr><td colspan="5" class="table-empty">No se han registrado vendedores.</td></tr> }
-        </tbody></table></div>
-      </section>
-      <section class="panel form-panel">
-        <div class="panel-heading"><div><h3>Nuevo vendedor</h3><p>El identificador debe coincidir con el usuario del realm de Keycloak.</p></div></div>
-        <form (ngSubmit)="createSeller()" #sellerRef="ngForm" class="form-stack">
-          <label>Identidad Keycloak *<input name="sellerIdentity" [(ngModel)]="sellerForm.identidadKeycloak" required maxlength="100" placeholder="ID del usuario en el realm"></label>
-          <label>Nombres *<input name="sellerNames" [(ngModel)]="sellerForm.nombres" required maxlength="120"></label>
-          <label>Apellidos *<input name="sellerSurnames" [(ngModel)]="sellerForm.apellidos" required maxlength="120"></label>
-          <label>Correo *<input name="sellerEmail" type="email" [(ngModel)]="sellerForm.correo" required maxlength="254"></label>
-          <button class="button button-primary" type="submit" [disabled]="sellerRef.invalid">Registrar vendedor</button>
-        </form>
-      </section>
+    <div class="vendors-page">
+      <header class="vendors-topbar">
+        <a class="vendors-back" routerLink="/dashboard" aria-label="Volver al panel de administración"><span aria-hidden="true">‹</span></a>
+        <h2>Vendedores</h2>
+        <span class="vendors-count">{{ sellers().length }}</span>
+      </header>
+      <main class="vendors-content">
+        <section class="vendors-summary" aria-label="Resumen de vendedores">
+          <div><span>Vendedores registrados</span><strong>{{ sellers().length }}</strong></div>
+          <p>Las invitaciones se envían al correo del vendedor para que verifique su cuenta y cree su contraseña.</p>
+        </section>
+        <div class="vendors-layout">
+          <section class="panel vendors-list-panel">
+            <div class="panel-heading"><div><h3>Equipo registrado</h3><p>{{ sellers().length }} vendedores</p></div></div>
+            <div class="table-wrap vendors-table-wrap"><table><thead><tr><th>Nombre</th><th>Correo</th><th>Acceso</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>
+              @for (seller of sellers(); track seller.id) {
+                <tr>
+                  <td class="strong" data-label="Nombre">{{ seller.nombres }} {{ seller.apellidos }}</td>
+                  <td data-label="Correo">{{ seller.correo }}</td>
+                  <td data-label="Acceso">{{ seller.identidadKeycloak ? 'Vinculado' : 'Pendiente de primer inicio' }}</td>
+                  <td data-label="Estado"><span class="badge" [class.badge-green]="seller.activo" [class.badge-gray]="!seller.activo">{{ seller.activo ? 'Activo' : 'Inactivo' }}</span></td>
+                  <td data-label="Acciones"><div class="action-row">@if (!seller.identidadKeycloak && seller.activo) { <button type="button" class="small-action" (click)="sendSellerInvitation(seller)" [disabled]="sendingSellerInvitationId() === seller.id">{{ sendingSellerInvitationId() === seller.id ? 'Enviando…' : 'Enviar invitación' }}</button> }<button type="button" class="small-action" (click)="toggleSeller(seller)">{{ seller.activo ? 'Desactivar' : 'Activar' }}</button></div></td>
+                </tr>
+              } @empty { <tr><td colspan="5" class="table-empty">No se han registrado vendedores.</td></tr> }
+            </tbody></table></div>
+          </section>
+          <section class="panel form-panel vendors-form-panel">
+            <div class="panel-heading"><div><h3>Invitar vendedor</h3><p>Ingresa sus datos y enviaremos una invitación a su correo. El vendedor verificará su cuenta y creará su propia contraseña.</p></div></div>
+            <form (ngSubmit)="createSeller()" #sellerRef="ngForm" class="form-stack">
+              <label>Nombres *<input name="sellerNames" [(ngModel)]="sellerForm.nombres" required maxlength="120"></label>
+              <label>Apellidos *<input name="sellerSurnames" [(ngModel)]="sellerForm.apellidos" required maxlength="120"></label>
+              <label>Correo *<input name="sellerEmail" type="email" [(ngModel)]="sellerForm.correo" required maxlength="254"></label>
+              <button class="button button-primary" type="submit" [disabled]="sellerRef.invalid || savingSeller()">{{ savingSeller() ? 'Enviando invitación…' : 'Crear cuenta y enviar invitación' }}</button>
+            </form>
+          </section>
+        </div>
+      </main>
     </div>
   }
 
   @case ('metodos-pago') {
-    <div class="page-heading"><div><span class="eyebrow">COBROS</span><h2>Métodos de pago</h2><p>Configura las opciones disponibles en caja y sus referencias.</p></div></div>
-    <div class="content-grid">
-      <section class="panel">
-        <div class="panel-heading"><div><h3>Métodos configurados</h3><p>{{ allPaymentMethods().length }} en total</p></div></div>
-        <div class="table-wrap"><table><thead><tr><th>Nombre</th><th>Referencia</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>
+    <div class="payment-methods-page">
+      <header class="payment-methods-topbar">
+        <a class="payment-methods-back" routerLink="/dashboard" aria-label="Volver al panel de administración"><span aria-hidden="true">‹</span></a>
+        <div class="payment-methods-heading"><small>CONFIGURACIÓN DE CAJA</small><h2>Métodos de pago</h2></div>
+        <span class="payment-methods-count" aria-label="Cantidad de métodos">{{ allPaymentMethods().length }}</span>
+      </header>
+      <main class="payment-methods-content">
+        <section class="payment-methods-summary" aria-label="Resumen de métodos de pago">
+          <div><span>Métodos configurados</span><strong>{{ allPaymentMethods().length }}</strong></div>
+          <p>Administra las formas de cobro, referencias y códigos QR disponibles en caja.</p>
+          <button class="payment-add-button" type="button" (click)="openNewPaymentMethod()"><span aria-hidden="true">+</span> Agregar método</button>
+        </section>
+        <section class="payment-method-grid" aria-label="Métodos de pago configurados">
           @for (method of allPaymentMethods(); track method.id) {
-            <tr><td class="strong">{{ method.nombre }}</td><td>{{ method.requiereReferencia ? 'Obligatoria' : 'No requerida' }}</td><td><span class="badge" [class.badge-green]="method.activo" [class.badge-gray]="!method.activo">{{ method.activo ? 'Activo' : 'Inactivo' }}</span></td><td><div class="action-row"><button type="button" class="small-action" (click)="editPaymentMethod(method)">Editar</button><button type="button" class="small-action" (click)="togglePaymentMethod(method)">{{ method.activo ? 'Desactivar' : 'Activar' }}</button></div></td></tr>
-          } @empty { <tr><td colspan="4" class="table-empty">No se han configurado métodos de pago.</td></tr> }
-        </tbody></table></div>
-      </section>
-      <section class="panel form-panel">
-        <div class="panel-heading"><div><h3>{{ editingPaymentMethodId ? 'Editar método' : 'Nuevo método' }}</h3><p>Tarjetas y transferencias pueden requerir referencia.</p></div></div>
-        <form (ngSubmit)="savePaymentMethod()" #paymentMethodRef="ngForm" class="form-stack">
-          <label>Nombre *<input name="paymentName" [(ngModel)]="paymentMethodForm.nombre" required maxlength="80" placeholder="Ej. Billetera móvil"></label>
-          <label class="checkbox-label"><input name="paymentReferenceRequired" type="checkbox" [(ngModel)]="paymentMethodForm.requiereReferencia">Solicitar referencia al cobrar</label>
-          <div class="form-actions"><button class="button button-primary" type="submit" [disabled]="paymentMethodRef.invalid">{{ editingPaymentMethodId ? 'Guardar cambios' : 'Crear método' }}</button>@if (editingPaymentMethodId) { <button class="button button-secondary" type="button" (click)="cancelPaymentEdit()">Cancelar</button> }</div>
-        </form>
-      </section>
+            <article class="payment-method-card" [ngClass]="'tone-' + paymentMethodTone(method.nombre)">
+              <div class="payment-method-card-head">
+                <span class="payment-method-icon" aria-hidden="true">
+                  @switch (paymentMethodTone(method.nombre)) {
+                    @case ('cash') { <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M7 9h.01M17 15h.01"/></svg> }
+                    @case ('card') { <svg viewBox="0 0 24 24"><rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3.5 10h17M7 15.5h3"/></svg> }
+                    @case ('yape') { <span>Y</span> }
+                    @case ('plin') { <span>P</span> }
+                    @default { <svg viewBox="0 0 24 24"><path d="M4 8h14M14 4l4 4-4 4M20 16H6m4-4-4 4 4 4"/></svg> }
+                  }
+                </span>
+                <span class="payment-status-pill" [class.is-inactive]="!method.activo"><i></i>{{ method.activo ? 'Activo' : 'Inactivo' }}</span>
+              </div>
+              <div class="payment-method-card-copy">
+                <h3>{{ method.nombre }}</h3>
+                <p>{{ method.modoReferencia === 'OPCIONAL' ? 'Referencia opcional' : (method.modoReferencia === 'OBLIGATORIA' || method.requiereReferencia ? 'Referencia obligatoria' : 'Sin referencia requerida') }}</p>
+                @if (method.imagenQr) { <span class="payment-qr-tag"><span aria-hidden="true">▦</span> QR configurado</span> }
+              </div>
+              <div class="payment-method-card-actions">
+                <button class="payment-edit-button" type="button" (click)="editPaymentMethod(method)">Editar</button>
+                <button class="payment-state-button" type="button" (click)="togglePaymentMethod(method)" [disabled]="changingPaymentMethodState()">{{ method.activo ? 'Desactivar' : 'Activar' }}</button>
+              </div>
+            </article>
+          } @empty {
+            <div class="payment-methods-empty"><span aria-hidden="true">◈</span><strong>Aún no hay métodos configurados</strong><p>Agrega efectivo, billeteras digitales o cualquier forma de cobro.</p><button class="payment-add-button" type="button" (click)="openNewPaymentMethod()">+ Agregar método</button></div>
+          }
+        </section>
+      </main>
     </div>
-  }
 
-  @case ('reportes') {
-    <div class="page-heading"><div><span class="eyebrow">ANÁLISIS</span><h2>Reportes de ventas</h2><p>Revisa ingresos y comprobantes del período registrado.</p></div><div class="date-filter"><label>Desde<input type="date" name="reportStart" [(ngModel)]="reportStart"></label><label>Hasta<input type="date" name="reportEnd" [(ngModel)]="reportEnd"></label><button class="button button-secondary" type="button" (click)="refreshReport()">Aplicar</button></div></div>
-    <div class="metric-grid report-metrics">
-      <article class="metric-card"><span class="metric-label">Total completadas</span><strong>{{ report()?.cantidadCompletadas ?? 0 }}</strong><small>Ventas válidas en el período</small></article>
-      <article class="metric-card"><span class="metric-label">Ingresos registrados</span><strong>{{ report()?.totalIngresos ?? 0 | currency:'PEN':'symbol':'1.2-2' }}</strong><small>Sin contar ventas anuladas</small></article>
-      <article class="metric-card"><span class="metric-label">Anulaciones</span><strong>{{ report()?.cantidadAnuladas ?? 0 }}</strong><small>Con stock restituido</small></article>
-    </div>
-    <section class="panel">
-      <div class="panel-heading"><div><h3>Detalle de ventas</h3><p>El historial completo está disponible para impresión individual.</p></div></div>
-      <div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Comprobante</th><th>Vendedor</th><th>Estado</th><th class="align-right">Total</th></tr></thead><tbody>
-        @for (sale of report()?.ventas ?? []; track sale.id) { <tr><td>{{ sale.fechaVenta | date:'medium' }}</td><td class="strong">{{ sale.numeroComprobante }}</td><td>{{ sale.vendedor }}</td><td>{{ sale.estado }}</td><td class="align-right strong">{{ sale.total | currency:'PEN':'symbol':'1.2-2' }}</td></tr> }
-        @empty { <tr><td colspan="5" class="table-empty">No hay datos para reportar todavía.</td></tr> }
-      </tbody></table></div>
-    </section>
+    @if (paymentEditorOpen()) {
+      <div class="payment-dialog-backdrop" (keydown.escape)="cancelPaymentEdit()" tabindex="-1">
+        <button type="button" class="payment-dialog-dismiss" aria-label="Cerrar editor de método de pago" (click)="cancelPaymentEdit()"></button>
+        <section class="payment-editor-dialog" role="dialog" aria-modal="true" aria-labelledby="payment-editor-title">
+          <header class="payment-editor-header">
+            <div><small>{{ editingPaymentMethodId ? 'EDITAR CONFIGURACIÓN' : 'NUEVA FORMA DE COBRO' }}</small><h2 id="payment-editor-title">{{ editingPaymentMethodId ? 'Editar método' : 'Agregar método' }}</h2><p>Personaliza cómo aparecerá y se usará en caja.</p></div>
+            <button type="button" class="payment-dialog-close" (click)="cancelPaymentEdit()" aria-label="Cerrar">×</button>
+          </header>
+          <form (ngSubmit)="savePaymentMethod()" #paymentMethodRef="ngForm" class="payment-editor-form">
+            <label class="payment-field-label">Nombre / identificador
+              <input name="paymentName" [(ngModel)]="paymentMethodForm.nombre" required maxlength="80" placeholder="Ej. Billetera móvil" autocomplete="off">
+            </label>
+            <div class="payment-field-label">
+              <span>Tipo de referencia</span>
+              <app-option-picker name="paymentReferenceMode" [(ngModel)]="paymentMethodForm.modoReferencia" [options]="referenceModeOptions" ariaLabel="Tipo de referencia" />
+            </div>
+            <section class="payment-qr-editor" aria-labelledby="payment-qr-heading">
+              <div><span class="payment-qr-icon" aria-hidden="true">▦</span><div><h3 id="payment-qr-heading">Código QR</h3><p>Para Yape, Plin u otro método digital.</p></div></div>
+              <input id="payment-qr-image" class="qr-image-input" type="file" accept="image/png,image/jpeg,image/webp" (change)="onQrImageSelected($event)" aria-label="Seleccionar imagen QR" aria-describedby="payment-qr-help">
+              <small id="payment-qr-help">PNG, JPEG o WebP · máximo 512 KiB.</small>
+              @if (paymentMethodForm.imagenQr) {
+                <div class="payment-qr-preview"><img [src]="paymentMethodForm.imagenQr" alt="Vista previa del código QR"><button type="button" class="payment-qr-remove" (click)="removeQrImage()">Marcar sin QR</button></div>
+              } @else { <p class="payment-qr-none">Sin QR configurado</p> }
+              @if (qrImageError()) { <p class="qr-image-error" role="alert">{{ qrImageError() }}</p> }
+            </section>
+            <label class="payment-active-toggle"><span><strong>Disponible en caja</strong><small>Los métodos inactivos no aparecen al cobrar.</small></span><input name="paymentActive" type="checkbox" role="switch" [attr.aria-checked]="paymentMethodForm.activo" [(ngModel)]="paymentMethodForm.activo"><i aria-hidden="true"></i></label>
+            <footer class="payment-editor-actions">
+              <button type="button" class="payment-cancel-button" (click)="cancelPaymentEdit()">Cancelar</button>
+              <button type="submit" class="payment-save-button" [disabled]="paymentMethodRef.invalid || savingPaymentMethod() || !!qrImageError()">{{ savingPaymentMethod() ? 'Guardando…' : (editingPaymentMethodId ? 'Guardar cambios' : 'Crear método') }}</button>
+            </footer>
+          </form>
+        </section>
+      </div>
+    }
   }
-
   @case ('configuracion') {
-    <div class="page-heading"><div><span class="eyebrow">PREFERENCIAS</span><h2>Configuración</h2><p>Datos comerciales y preferencias para comprobantes.</p></div></div>
-    <section class="panel settings-panel">
-      <div class="panel-heading"><div><h3>Datos del negocio</h3><p>Esta información puede aparecer en los comprobantes impresos.</p></div></div>
-      <form class="settings-form" (ngSubmit)="saveConfiguration()" #settingsRef="ngForm">
-        <label>Nombre comercial *<input name="businessName" [(ngModel)]="settingsForm.nombre" required maxlength="150" placeholder="Nombre de la bodega"></label>
-        <label>Identificación fiscal<input name="taxId" [(ngModel)]="settingsForm.identificacionFiscal" maxlength="30" placeholder="RUC u otro identificador"></label>
-        <label>Teléfono<input name="businessPhone" [(ngModel)]="settingsForm.telefono" maxlength="30"></label>
-        <label>Correo<input name="businessEmail" type="email" [(ngModel)]="settingsForm.correo" maxlength="254"></label>
-        <label class="wide-field">Dirección<input name="businessAddress" [(ngModel)]="settingsForm.direccion" maxlength="300"></label>
-        <label>Moneda *
-          <select name="currency" [(ngModel)]="settingsForm.moneda" required>
-            <option value="PEN">PEN · Sol peruano</option><option value="USD">USD · Dólar</option><option value="EUR">EUR · Euro</option>
-          </select>
-        </label>
-        <div class="settings-actions"><button class="button button-primary" type="submit" [disabled]="settingsRef.invalid">Guardar configuración</button><button class="button button-secondary" type="button" (click)="printPage()">Vista de impresión</button></div>
-      </form>
-      <div class="info-note settings-note">La impresión física depende de la impresora configurada en el navegador o sistema operativo. Los comprobantes de venta se pueden imprimir desde el historial.</div>
-    </section>
+    <div class="configuration-page">
+      <header class="configuration-topbar">
+        <a class="configuration-back" routerLink="/dashboard" aria-label="Volver al panel de administración"><span aria-hidden="true">‹</span></a>
+        <h2>Configuración</h2>
+        <span class="configuration-status"><span class="status-dot"></span>Negocio</span>
+      </header>
+      <main class="configuration-content">
+        <section class="settings-shortcuts" aria-label="Secciones de configuración">
+          <button class="settings-shortcut" type="button" [attr.aria-expanded]="businessDataExpanded()" aria-controls="business-data" (click)="toggleBusinessData()">
+            <span class="settings-shortcut-icon" aria-hidden="true">▤</span>
+            <span><strong>Datos del negocio</strong></span>
+            <b aria-hidden="true">{{ businessDataExpanded() ? '⌄' : '›' }}</b>
+          </button>
+          @if (businessDataExpanded()) {
+            <section id="business-data" class="panel settings-panel">
+              <div class="panel-heading"><div><h3>Datos del negocio</h3><p>Esta información puede aparecer en los comprobantes impresos.</p></div></div>
+              <form id="settings-business-form" class="settings-form" (ngSubmit)="saveConfiguration()" #settingsRef="ngForm">
+                <label>Nombre comercial *<input name="businessName" [(ngModel)]="settingsForm.nombre" required maxlength="150" placeholder="Nombre de la bodega"></label>
+                <label>Identificación fiscal<input name="taxId" [(ngModel)]="settingsForm.identificacionFiscal" maxlength="30" placeholder="RUC u otro identificador"></label>
+                <label>Teléfono<input name="businessPhone" [(ngModel)]="settingsForm.telefono" maxlength="30"></label>
+                <label>Correo<input name="businessEmail" type="email" [(ngModel)]="settingsForm.correo" maxlength="254"></label>
+                <label class="wide-field">Dirección<input name="businessAddress" [(ngModel)]="settingsForm.direccion" maxlength="300"></label>
+                <label>Código de moneda *<input name="currency" [(ngModel)]="settingsForm.moneda" required minlength="3" maxlength="3" pattern="[A-Za-z]{3}" placeholder="PEN"></label>
+                <label>Símbolo de moneda *<input name="currencySymbol" [(ngModel)]="settingsForm.simboloMoneda" required maxlength="12" placeholder="S/"></label>
+                <label class="wide-field">Mensaje al pie del ticket<textarea name="ticketFooter" [(ngModel)]="settingsForm.mensajePieTicket" maxlength="500" rows="2" placeholder="Gracias por su compra"></textarea></label>
+              </form>
+              <p class="info-note settings-note">El nombre, RUC, dirección, contacto, moneda y mensaje al pie se guardan en la configuración del negocio.</p>
+            </section>
+          }
+          <button class="settings-shortcut" type="button" [attr.aria-expanded]="subscriptionExpanded()" aria-controls="subscription-cloud" (click)="toggleSubscription()">
+            <span class="settings-shortcut-icon" aria-hidden="true">☁</span>
+            <span><strong>Suscripción y Nube</strong></span>
+            <small class="settings-shortcut-status">No disponible</small>
+            <b aria-hidden="true">{{ subscriptionExpanded() ? '⌄' : '›' }}</b>
+          </button>
+          @if (subscriptionExpanded()) {
+            <section id="subscription-cloud" class="panel settings-panel settings-information-panel">
+              <div class="panel-heading"><div><h3>Suscripción y Nube</h3><p>Función no disponible en esta versión</p></div></div>
+              <p>No hay una suscripción ni sincronización en la nube habilitadas para este negocio.</p>
+            </section>
+          }
+          <button class="settings-shortcut" type="button" [attr.aria-expanded]="paymentSettingsExpanded()" aria-controls="settings-payment-methods" (click)="togglePaymentSettings()">
+            <span class="settings-shortcut-icon" aria-hidden="true">◉</span>
+            <span><strong>Métodos de pago</strong></span>
+            <small class="settings-shortcut-status">{{ allPaymentMethods().length }} configurados</small>
+            <b aria-hidden="true">{{ paymentSettingsExpanded() ? '⌄' : '›' }}</b>
+          </button>
+          @if (paymentSettingsExpanded()) {
+            <section id="settings-payment-methods" class="panel settings-panel settings-management-panel">
+              <div class="panel-heading"><div><h3>Métodos disponibles en caja</h3><p>Confirma antes de activar o desactivar un método.</p></div></div>
+              <div class="settings-method-list">
+                @for (method of allPaymentMethods(); track method.id) {
+                  <div class="settings-method-row">
+                    <span><strong>{{ method.nombre }}</strong><small>{{ method.activo ? 'Activo' : 'Inactivo' }} · {{ method.requiereReferencia ? 'Referencia requerida' : 'Sin referencia' }}</small></span>
+                    <button class="small-action" type="button" (click)="togglePaymentMethod(method)" [attr.aria-label]="(method.activo ? 'Desactivar ' : 'Activar ') + method.nombre">{{ method.activo ? 'Desactivar' : 'Activar' }}</button>
+                  </div>
+                } @empty {
+                  <p class="settings-empty">No hay métodos de pago configurados todavía.</p>
+                }
+              </div>
+              <section class="settings-qr-editor" aria-labelledby="settings-yape-title">
+                <div class="settings-subheading"><div><h4 id="settings-yape-title">Código QR de Yape</h4><p>{{ yapeMethod ? 'Se actualizará el método existente.' : 'Se creará el método Yape al guardar.' }} PNG, JPEG o WebP · máximo 512 KiB.</p></div></div>
+                <label class="settings-file-label" for="settings-yape-image">Subir o reemplazar imagen QR</label>
+                <input id="settings-yape-image" class="qr-image-input" type="file" accept="image/png,image/jpeg,image/webp" (change)="onQrImageSelected($event, 'settings')" aria-describedby="settings-yape-help">
+                <small id="settings-yape-help">El QR es estático y no verifica pagos automáticamente.</small>
+                @if (yapeForm.imagenQr) {
+                  <div class="qr-image-preview settings-qr-preview">
+                    <img [src]="yapeForm.imagenQr" alt="Vista previa del código QR de Yape">
+                    <button class="button button-secondary" type="button" (click)="removeQrImage('settings')">Quitar imagen</button>
+                  </div>
+                } @else {
+                  <p class="qr-image-empty">No hay una imagen QR configurada.</p>
+                }
+                @if (qrImageError()) { <p class="qr-image-error" role="alert">{{ qrImageError() }}</p> }
+                <button class="button button-primary" type="button" (click)="saveYapeMethod()">Guardar QR de Yape</button>
+              </section>
+              <a class="settings-admin-link" routerLink="/metodos-pago">Administrar métodos de pago →</a>
+            </section>
+          }
+          @if (canManageSellers()) {
+            <button class="settings-shortcut" type="button" [attr.aria-expanded]="sellersSettingsExpanded()" aria-controls="settings-sellers" (click)="toggleSellersSettings()">
+              <span class="settings-shortcut-icon" aria-hidden="true">♙</span>
+              <span><strong>Vendedores</strong></span>
+              <small class="settings-shortcut-status">{{ activeSellers.length }} activos</small>
+              <b aria-hidden="true">{{ sellersSettingsExpanded() ? '⌄' : '›' }}</b>
+            </button>
+            @if (sellersSettingsExpanded()) {
+              <section id="settings-sellers" class="panel settings-panel settings-management-panel">
+                <div class="panel-heading"><div><h3>Vendedor para la venta actual</h3><p>La selección rápida usa vendedores registrados y activos.</p></div></div>
+                <div class="settings-select-label">
+                  <span>Vendedor Activo</span>
+                  <app-option-picker name="settingsActiveSeller" [(ngModel)]="selectedSellerId" [ngModelOptions]="{ standalone: true }" [options]="activeSellerOptions" ariaLabel="Vendedor activo" [disabled]="!activeSellers.length" />
+                </div>
+                <button class="button button-secondary settings-quick-seller-button" type="button" (click)="openQuickSellerPicker()" [disabled]="!activeSellers.length">Elegir vendedor registrado</button>
+                <a class="button button-primary settings-create-seller-link" routerLink="/vendedores">Crear vendedor nuevo</a>
+                @if (quickSellerPickerOpen()) {
+                  <div class="settings-quick-seller-picker" aria-labelledby="quick-seller-label">
+                    <span id="quick-seller-label" class="field-label">Elegir vendedor registrado</span>
+                    <app-option-picker name="quickSellerChoice" [(ngModel)]="quickSellerCandidateId" [ngModelOptions]="{ standalone: true }" [options]="quickSellerOptions" ariaLabel="Elegir vendedor registrado" [searchable]="true" searchPlaceholder="Buscar vendedor..." />
+                    <div class="form-actions"><button class="button button-primary" type="button" (click)="selectQuickSeller(quickSellerCandidateId)">Usar en esta venta</button><button class="button button-secondary" type="button" (click)="quickSellerPickerOpen.set(false)">Cancelar</button></div>
+                  </div>
+                }
+                <div class="settings-seller-list">
+                  @for (seller of sellers(); track seller.id) {
+                    <div class="settings-seller-row"><span><strong>{{ seller.nombres }} {{ seller.apellidos }}</strong><small>{{ seller.correo }} · {{ seller.activo ? 'Activo' : 'Inactivo' }}</small></span><span class="badge" [class.badge-green]="seller.activo" [class.badge-gray]="!seller.activo">{{ seller.activo ? 'Activo' : 'Inactivo' }}</span></div>
+                  } @empty {
+                    <p class="settings-empty">No hay vendedores registrados.</p>
+                  }
+                </div>
+                <a class="settings-admin-link" routerLink="/vendedores">Administrar vendedores y sus identidades →</a>
+              </section>
+            }
+          }
+          <button class="settings-shortcut" type="button" [attr.aria-expanded]="categoriesSettingsExpanded()" aria-controls="settings-categories" (click)="toggleCategoriesSettings()">
+            <span class="settings-shortcut-icon" aria-hidden="true">▦</span>
+            <span><strong>Categorías</strong></span>
+            <small class="settings-shortcut-status">{{ categories().length }} registradas</small>
+            <b aria-hidden="true">{{ categoriesSettingsExpanded() ? '⌄' : '›' }}</b>
+          </button>
+          @if (categoriesSettingsExpanded()) {
+            <section id="settings-categories" class="panel settings-panel settings-management-panel">
+              <div class="panel-heading"><div><h3>Categorías del catálogo</h3><p>Las categorías inactivas se conservan para no perder historial ni productos asociados.</p></div></div>
+              <div class="settings-category-list">
+                @for (category of categories(); track category.id) {
+                  <article class="settings-category-row" [class.is-inactive]="!category.activo">
+                    <div><strong>{{ category.nombre }}</strong><span class="badge" [class.badge-green]="category.activo" [class.badge-gray]="!category.activo">{{ category.activo ? 'Activa' : 'Inactiva' }}</span>@if (category.descripcion) { <small>{{ category.descripcion }}</small> }</div>
+                    <div class="action-row"><button class="small-action" type="button" (click)="editCategory(category)">Editar</button><button class="small-action" type="button" (click)="toggleCategory(category)">{{ category.activo ? 'Eliminar' : 'Restaurar' }}</button></div>
+                  </article>
+                } @empty {
+                  <p class="settings-empty">Todavía no hay categorías registradas.</p>
+                }
+              </div>
+              <form (ngSubmit)="createCategory()" #settingsCategoryRef="ngForm" class="settings-category-form">
+                <h4>{{ editingCategoryId ? 'Editar categoría' : 'Agregar categoría' }}</h4>
+                <label>Nombre *<input name="settingsCategoryName" [(ngModel)]="categoryForm.nombre" required maxlength="100" placeholder="Ej. Bebidas"></label>
+                <label>Descripción<textarea name="settingsCategoryDescription" [(ngModel)]="categoryForm.descripcion" maxlength="500" rows="2" placeholder="Descripción opcional"></textarea></label>
+                <div class="form-actions"><button class="button button-primary" type="submit" [disabled]="settingsCategoryRef.invalid">{{ editingCategoryId ? 'Guardar cambios' : 'Agregar categoría' }}</button>@if (editingCategoryId) { <button class="button button-secondary" type="button" (click)="cancelCategoryEdit()">Cancelar</button> }</div>
+              </form>
+              <a class="settings-admin-link" routerLink="/categorias">Abrir administración de categorías →</a>
+            </section>
+          }
+          <button class="settings-shortcut" type="button" [attr.aria-expanded]="printerHelpExpanded()" aria-controls="bluetooth-printer-help" (click)="togglePrinterHelp()">
+            <span class="settings-shortcut-icon" aria-hidden="true">▤</span>
+            <span><strong>Impresora Bluetooth</strong></span>
+            <small class="settings-shortcut-status">No integrada</small>
+            <b aria-hidden="true">{{ printerHelpExpanded() ? '⌄' : '›' }}</b>
+          </button>
+          @if (printerHelpExpanded()) {
+            <section id="bluetooth-printer-help" class="panel bluetooth-printer-panel" aria-labelledby="bluetooth-printer-title">
+              <div class="bluetooth-printer-heading">
+                <span class="bluetooth-printer-icon" aria-hidden="true">BT</span>
+                <div><h3 id="bluetooth-printer-title">Impresora Bluetooth</h3><p>Sin emparejamiento Bluetooth desde el navegador</p></div>
+              </div>
+              <div class="settings-select-label">
+                <span>Tamaño de papel</span>
+                <app-option-picker name="paperSize" [(ngModel)]="settingsForm.tamanoPapel" [ngModelOptions]="{ standalone: true }" [options]="paperSizeOptions" ariaLabel="Tamaño de papel" />
+              </div>
+              <p>La aplicación web no puede descubrir ni emparejar dispositivos Bluetooth. Este tamaño se guarda como preferencia; la impresión depende de una impresora ya configurada en el sistema operativo.</p>
+              <button class="button button-secondary" type="button" (click)="openPrinterDialog()">Abrir diálogo de impresión</button>
+              <p class="settings-printer-fallback">Se abrirá el diálogo de impresión del sistema para elegir una impresora ya configurada; no inicia un escaneo Bluetooth.</p>
+            </section>
+          }
+        </section>
+        <div class="settings-save-bar">
+          <button class="button button-primary settings-save-button" type="button" (click)="saveConfiguration()" [disabled]="!settingsForm.nombre.trim() || savingConfiguration()">{{ savingConfiguration() ? 'Guardando…' : 'Guardar configuración' }}</button>
+          <button class="button button-secondary settings-print-button" type="button" (click)="printPage()">Vista de impresión</button>
+        </div>
+      </main>
+    </div>
   }
+}
+
+@if (paymentConfirmation(); as action) {
+  <div class="payment-confirm-backdrop">
+    <section class="payment-confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="payment-confirm-title">
+      <span class="payment-confirm-mark" aria-hidden="true">{{ action === 'save' ? '✓' : '!' }}</span>
+      <h2 id="payment-confirm-title">{{ action === 'save' ? (editingPaymentMethodId ? '¿Guardar los cambios?' : '¿Crear este método?') : (pendingPaymentMethod()?.activo ? '¿Desactivar método?' : '¿Activar método?') }}</h2>
+      <p>{{ action === 'save' ? 'Confirma para guardar la configuración del método de pago.' : (pendingPaymentMethod()?.activo ? 'Dejará de estar disponible para nuevas ventas.' : 'Volverá a aparecer entre las opciones de cobro.') }}</p>
+      <div><button type="button" class="payment-cancel-button" (click)="cancelPaymentConfirmation()">Cancelar</button><button type="button" class="payment-save-button" (click)="confirmPaymentAction()" [disabled]="savingPaymentMethod() || changingPaymentMethodState()">{{ action === 'save' ? 'Confirmar cambio' : 'Confirmar' }}</button></div>
+    </section>
+  </div>
+}
+
+@if (inventoryMovementConfirmation()) {
+  <div class="inventory-confirm-backdrop">
+    <button type="button" class="inventory-confirm-dismiss" aria-label="Cancelar movimiento de inventario" (click)="cancelInventoryMovement()"></button>
+    <section class="inventory-confirm-sheet" role="alertdialog" aria-modal="true" aria-labelledby="inventory-confirm-title" (keydown.escape)="cancelInventoryMovement()">
+      <span class="inventory-confirm-icon" aria-hidden="true">{{ movementForm.tipo === 'ENTRADA' ? '↑' : (movementForm.tipo === 'SALIDA' ? '↓' : '↔') }}</span>
+      <h2 id="inventory-confirm-title">{{ movementForm.tipo === 'ENTRADA' ? '¿Confirmar ingreso de stock?' : (movementForm.tipo === 'SALIDA' ? '¿Confirmar salida de stock?' : '¿Confirmar ajuste de stock?') }}</h2>
+      <p class="inventory-confirm-description">{{ selectedMovementProduct?.nombre }} ({{ selectedMovementProduct?.codigo }}) · {{ movementForm.tipo === 'AJUSTE' ? 'Stock final' : (movementForm.tipo === 'ENTRADA' ? 'Entrada' : 'Salida') }} de {{ movementForm.cantidad }} unidades</p>
+      <div class="inventory-confirm-stock"><span>Stock actual <strong>{{ movementStockBefore }}</strong></span><span aria-hidden="true">→</span><span>Stock nuevo <strong>{{ movementStockAfter }}</strong> unidades</span></div>
+      <p class="inventory-confirm-reason">{{ movementForm.motivo }}</p>
+      <div class="inventory-confirm-actions"><button type="button" class="inventory-confirm-cancel" (click)="cancelInventoryMovement()" [disabled]="inventoryMovementSaving()">Cancelar</button><button type="button" class="inventory-confirm-submit" (click)="confirmInventoryMovement()" [disabled]="inventoryMovementSaving()"><span aria-hidden="true">✓</span> {{ inventoryMovementSaving() ? 'Guardando…' : 'Confirmar cambio' }}</button></div>
+    </section>
+  </div>
 }

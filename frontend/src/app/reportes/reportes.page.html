@@ -1,0 +1,51 @@
+<div class="reports-page">
+  <header class="reports-topbar">
+    <a class="reports-back" routerLink="/dashboard" aria-label="Volver al panel de administración"><span aria-hidden="true">‹</span></a>
+    <h2>Reportes</h2>
+    <span class="reports-period">Ventas</span>
+  </header>
+  <main class="reports-content">
+    <section class="reports-overview" aria-label="Reportes de ventas">
+      <div><span class="eyebrow">ANÁLISIS</span><strong>Reportes de ventas</strong></div>
+      <p>Revisa ingresos y comprobantes del período registrado.</p>
+    </section>
+    <section class="reports-filter panel" aria-label="Filtrar reportes">
+      <div class="date-filter reports-criteria">
+        <label>Desde<input type="date" name="reportStart" [(ngModel)]="reportStart"></label>
+        <label>Hasta<input type="date" name="reportEnd" [(ngModel)]="reportEnd"></label>
+        <div class="report-criteria-picker">
+          <span>Vendedor</span>
+          <app-option-picker name="reportSeller" [(ngModel)]="reportSellerId" [options]="sellerOptions" ariaLabel="Filtrar por vendedor" [searchable]="true" searchPlaceholder="Buscar vendedor..." />
+        </div>
+        <div class="report-criteria-picker">
+          <span>Método de pago</span>
+          <app-option-picker name="reportPaymentMethod" [(ngModel)]="reportPaymentMethodId" [options]="paymentMethodOptions" ariaLabel="Filtrar por método de pago" />
+        </div>
+        <div class="report-criteria-picker">
+          <span>Estado</span>
+          <app-option-picker name="reportStatus" [(ngModel)]="reportStatus" [options]="statusOptions" ariaLabel="Filtrar por estado" />
+        </div>
+        <div class="report-criteria-picker">
+          <span>Producto</span>
+          <app-option-picker name="reportProduct" [(ngModel)]="reportProductId" [options]="productOptions" ariaLabel="Filtrar por producto" [searchable]="true" searchPlaceholder="Buscar producto..." />
+        </div>
+        <button class="button button-primary" type="button" [disabled]="facade.loading()" (click)="refreshReport()">Aplicar</button>
+      </div>
+      @if (validationError() || facade.error()) {
+        <p class="inline-help" role="alert">{{ validationError() || facade.error() }}</p>
+      }
+    </section>
+    <div class="metric-grid report-metrics">
+      <article class="metric-card"><span class="metric-icon blue">▥</span><span class="metric-label">Total completadas</span><strong>{{ facade.report()?.cantidadCompletadas ?? 0 }}</strong><small>Ventas válidas en el período</small></article>
+      <article class="metric-card"><span class="metric-icon green">↗</span><span class="metric-label">Ingresos registrados</span><strong>{{ facade.report()?.totalIngresos ?? 0 | currency:facade.currencyCode():facade.currencySymbol():'1.2-2' }}</strong><small>Sin contar ventas anuladas</small></article>
+      <article class="metric-card"><span class="metric-icon amber">×</span><span class="metric-label">Anulaciones</span><strong>{{ facade.report()?.cantidadAnuladas ?? 0 }}</strong><small>Con stock restituido</small></article>
+    </div>
+    <section class="panel reports-detail">
+      <div class="panel-heading"><div><h3>Detalle de ventas</h3><p>El historial completo está disponible para impresión individual.</p></div></div>
+      <div class="table-wrap reports-sales-table"><table><thead><tr><th>Fecha</th><th>Comprobante</th><th>Vendedor</th><th>Estado</th><th class="align-right">Total</th></tr></thead><tbody>
+        @for (sale of facade.report()?.ventas ?? []; track sale.id) { <tr><td data-label="Fecha">{{ sale.fechaVenta | date:'medium' }}</td><td data-label="Comprobante" class="strong">{{ sale.numeroComprobante }}</td><td data-label="Vendedor">{{ sale.vendedor }}</td><td data-label="Estado"><span class="badge" [class.badge-green]="sale.estado === 'COMPLETADA'" [class.badge-gray]="sale.estado !== 'COMPLETADA'">{{ sale.estado }}</span></td><td data-label="Total" class="align-right strong">{{ sale.total | currency:facade.currencyCode():facade.currencySymbol():'1.2-2' }}</td></tr> }
+        @empty { <tr><td colspan="5" class="table-empty">No hay datos para reportar todavía.</td></tr> }
+      </tbody></table></div>
+    </section>
+  </main>
+</div>

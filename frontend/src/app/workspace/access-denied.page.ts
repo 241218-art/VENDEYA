@@ -1,4 +1,5 @@
-import { Component } from '@angular/core';
+import { Component, inject } from '@angular/core';
+import { AuthService } from '../core/auth.service';
 import { RouterLink } from '@angular/router';
 
 @Component({
@@ -10,9 +11,14 @@ import { RouterLink } from '@angular/router';
       <span class="denied-code">403</span>
       <h1>Acceso no autorizado</h1>
       <p>Tu usuario no tiene un rol habilitado para esta sección.</p>
-      <a routerLink="/dashboard" class="button button-primary">Volver al resumen</a>
+      <a [routerLink]="homePath" class="button button-primary">Volver a mi inicio</a>
     </main>
   `
 })
 export class AccessDeniedPage {
+  private readonly auth = inject(AuthService);
+
+  get homePath(): string {
+    return this.auth.hasRole('ADMIN') ? '/dashboard' : '/pos';
+  }
 }

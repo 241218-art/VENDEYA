@@ -1,8 +1,8 @@
 <div class="shell">
   <aside class="sidebar">
-    <a class="brand" routerLink="/dashboard" aria-label="Bodega POS, inicio">
-      <span class="brand-mark">B</span>
-      <span><strong>Bodega</strong><small>CONTROL POS</small></span>
+    <a class="brand" [routerLink]="homePath" aria-label="VendeYA, inicio">
+      <span class="brand-mark">V</span>
+      <span><strong>VendeYA</strong><small>CONTROL POS</small></span>
     </a>
 
     <div class="nav-caption">MENÚ PRINCIPAL</div>
@@ -17,7 +17,10 @@
 
     <div class="sidebar-bottom">
       <div class="connection"><span class="status-dot"></span><span>API local</span></div>
-      <div class="user-chip"><span class="avatar">AD</span><span><strong>Administrador</strong><small>Sesión local</small></span></div>
+      <div class="user-chip">
+        <span class="avatar" aria-hidden="true">{{ auth.displayName.trim().split(' ')[0].charAt(0).toUpperCase() }}{{ auth.displayName.trim().split(' ').length > 1 ? auth.displayName.trim().split(' ')[1].charAt(0).toUpperCase() : '' }}</span>
+        <span><strong>{{ auth.displayName }}</strong><small>{{ auth.hasRole('ADMIN') ? 'Administrador' : 'Vendedor' }}</small></span>
+      </div>
     </div>
   </aside>
 
@@ -25,11 +28,29 @@
     <header class="topbar">
       <div>
         <span class="eyebrow">GESTIÓN COMERCIAL</span>
-        <h1>Bodega POS</h1>
+        <h1>VendeYA</h1>
       </div>
       <div class="topbar-right">
         <span class="today">{{ today | date:'EEEE, d MMMM' }}</span>
         <span class="top-user">{{ auth.displayName }}</span>
+        <details #mobileMenu class="mobile-menu">
+          <summary class="mobile-menu-button" aria-label="Abrir menú principal">
+            <span aria-hidden="true">☰</span>
+          </summary>
+          <nav class="mobile-menu-panel" aria-label="Navegación principal móvil">
+            <a class="mobile-menu-heading" [routerLink]="homePath" (click)="mobileMenu.open = false">
+              <span class="brand-mark">V</span>
+              <span><strong>VendeYA</strong><small>CONTROL POS</small></span>
+            </a>
+            @for (item of navigation; track item.path) {
+              <a class="mobile-menu-link" [routerLink]="item.path" routerLinkActive="active" (click)="mobileMenu.open = false">
+                <span class="mobile-menu-icon">{{ item.icon }}</span>
+                <span>{{ item.label }}</span>
+              </a>
+            }
+            <button class="mobile-menu-logout" type="button" (click)="mobileMenu.open = false; auth.logout()">Cerrar sesión</button>
+          </nav>
+        </details>
         <button class="logout-button" type="button" (click)="auth.logout()">Cerrar sesión</button>
       </div>
     </header>
