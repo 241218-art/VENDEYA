@@ -11,7 +11,7 @@ import java.math.BigDecimal;
 public record MovimientoInventarioRequestDto(
         @NotNull @Positive Long productoId,
         @NotBlank String tipo,
-        @NotNull @DecimalMin(value = "0.001") BigDecimal cantidad,
+        @NotNull @DecimalMin(value = "0") BigDecimal cantidad,
         @NotBlank @Size(max = 300) String motivo
 ) {
 }
