@@ -14,7 +14,7 @@ MariaDB, Flyway y Keycloak.
 
 La base `pos_bodega` ya fue creada en HeidiSQL. Si necesitas recrear solo la
 base vacía, ejecuta `backend/database/00_create_database.sql`. No crees las
-tablas manualmente: Flyway aplica las migraciones V1–V3 al iniciar el backend.
+tablas manualmente: Flyway aplica las migraciones V1–V10 al iniciar el backend.
 
 La cuenta de aplicación se prepara con `backend/database/02_create_app_user.sql`.
 Sustituye el marcador por una contraseña local en la consulta de HeidiSQL, pero
@@ -27,37 +27,91 @@ Las credenciales de MariaDB van en `.env.local`, que está excluido de Git:
 DB_URL=jdbc:mariadb://localhost:3306/pos_bodega
 DB_USERNAME=pos_bodega_app
 DB_PASSWORD=
+KEYCLOAK_ADMIN_BASE_URL=http://localhost:8081
+KEYCLOAK_ADMIN_REALM=pos-bodega
+KEYCLOAK_ADMIN_CLIENT_ID=vendeya-provisioning
+KEYCLOAK_ADMIN_CLIENT_SECRET=
 ```
 
 Completa `DB_PASSWORD` localmente con la misma contraseña que configuraste en
-HeidiSQL. No compartas ese archivo ni capturas de su contenido.
+HeidiSQL. Completa `KEYCLOAK_ADMIN_CLIENT_SECRET` con el secreto local del
+cliente de servicio de Keycloak. Ambos valores deben permanecer locales: no
+compartas este archivo ni capturas de su contenido.
 
 ## Keycloak
 
 El backend y el frontend requieren tokens del realm `pos-bodega`. La imagen
 incluye el realm y el cliente público `pos-bodega-frontend`, con roles
-`ADMIN` y `VENDEDOR`.
+`ADMIN` y `VENDEDOR`. Para conservar realms anteriores, la aplicación también
+reconoce `ADMINISTRACIÓN` como alias de `ADMIN` y `PROVEEDOR` como alias de
+`VENDEDOR`; al crear nuevos vendedores usa `VENDEDOR` si existe y, en realms
+anteriores, puede usar `PROVEEDOR`.
+
+Puedes usar Keycloak con Docker Compose o una instalación ZIP. Con el ZIP,
+inicia tu instalación con `.\bin\kc.bat start-dev --http-port=8081` y conserva
+el realm existente `pos-bodega`; no necesitas Docker ni reimportar el realm.
+
+Para Docker Compose:
 
 1. Instala e inicia Docker Desktop.
 2. Copia `.env.keycloak.example` a `.env.keycloak` y define una contraseña local
    fuerte para el administrador de Keycloak. `.env.keycloak` está excluido de Git.
-3. Desde la raíz del proyecto ejecuta:
-
-   ```powershell
-   docker compose up -d
-   ```
-
+3. Desde la raíz del proyecto ejecuta `docker compose up -d`.
 4. Abre `http://localhost:8081/admin`, inicia sesión con las credenciales locales
    de `.env.keycloak` y selecciona el realm `pos-bodega`.
-5. Crea un usuario para la aplicación y asígnale el rol `ADMIN`. Para los
-   vendedores, crea sus usuarios con el rol `VENDEDOR`.
-6. En el POS, el usuario debe estar asociado a un vendedor. La pantalla
-   **Vendedores** precarga el identificador de Keycloak del administrador
-   conectado; para otras cuentas, usa el ID de usuario que muestra Keycloak.
+   El tema `vendeya` hereda las plantillas oficiales de `keycloak.v2` de
+   Keycloak 26.2.5; la pantalla y el pie de página personalizados conservan el
+   formulario, las acciones y el flujo de inicio de sesión nativos de Keycloak.
+
+### Alta de vendedores e invitaciones
+
+1. Crea o conserva la cuenta de aplicación `pos admin` con el rol `ADMIN`
+   (en un realm anterior también se reconoce `ADMINISTRACIÓN`).
+2. En **Realm settings → Email**, configura el SMTP del realm. Para Gmail usa
+   `smtp.gmail.com`, puerto `587`, STARTTLS, tu dirección Gmail y una contraseña
+   de aplicación de Google. No uses la contraseña normal de Gmail. Prueba y
+   guarda la configuración; la contraseña de aplicación queda solo en Keycloak.
+3. En **Clients**, crea `vendeya-provisioning` como cliente confidencial, activa
+   **Service accounts** y desactiva los flujos de navegador que no necesita.
+4. En **Service account roles**, filtra por el cliente `realm-management` y
+   asigna solamente `manage-users` y `view-realm`.
+5. En **Client scopes**, asigna el alcance integrado `kc-admin-api` al cliente
+   `vendeya-provisioning` como alcance predeterminado. Keycloak 26.8.2 lo requiere
+   para autorizar llamadas a la API administrativa.
+6. Copia el secreto de **Credentials** al campo `KEYCLOAK_ADMIN_CLIENT_SECRET`
+   de `.env.local` en el backend. No lo guardes en Angular ni en Git.
+7. En VendeYA, entra a **Vendedores** y escribe el nombre y correo del vendedor.
+   El backend crea su cuenta, asigna `VENDEDOR` (o el rol anterior `PROVEEDOR`)
+   y solicita a Keycloak que envíe una invitación a **ese correo** para verificar
+   la cuenta y crear una contraseña. El administrador no define ni recibe esa
+   contraseña.
+
+### Aplicar el tema VendeYA
+
+La fuente `keycloak/themes/vendeya/login` se monta automáticamente en
+`/opt/keycloak/themes:ro` y el realm importado selecciona `vendeya`, muestra
+“VendeYA” y habilita español como idioma predeterminado y compatible.
+
+Para una primera importación, el archivo
+`keycloak/pos-bodega-realm.json` debe importarse al crear el contenedor con
+`start-dev --import-realm`. Para un realm que ya existe:
+
+1. Abre `http://localhost:8081/admin`.
+2. Selecciona el realm `pos-bodega`.
+3. Ve a **Realm settings → Themes**.
+4. En **Login theme**, selecciona `vendeya` y guarda.
+5. Reinicia el contenedor solo si hace falta recargar la carpeta de temas.
+
+El servicio Compose no declara un volumen durable para los datos de Keycloak.
+Exporta una copia de seguridad del realm y realiza una copia de seguridad de
+los usuarios antes de recrear el contenedor. El cambio de tema no sustituye
+ese respaldo. No se modifican usuarios, secretos ni datos del realm desde este
+proyecto.
 
 Un usuario vendedor solo puede registrar y consultar sus propias ventas. El
 rol `ADMIN` puede administrar catálogos, inventario, vendedores, configuración
-y reportes.
+y reportes. El acceso al punto de venta y el registro de ventas están reservados
+al rol `VENDEDOR`; `ADMIN` conserva el acceso de lectura al historial.
 
 > Docker Desktop no está instalado en el entorno actual, así que todavía no se
 > ha iniciado ni probado Keycloak aquí.
@@ -70,8 +124,7 @@ tablas que falten y registra sus migraciones.
 
 - API: `http://localhost:8080`
 - Swagger UI: `http://localhost:8080/swagger-ui.html`
-- Contrato OpenAPI: `http://localhost:8080/openapi.yaml`
-- OpenAPI JSON: `http://localhost:8080/v3/api-docs`
+- Contrato OpenAPI JSON: `http://localhost:8080/v3/api-docs`
 
 ## Iniciar el frontend
 
@@ -86,14 +139,18 @@ npm start
 Abre `http://localhost:4200`. El proxy de desarrollo reenvía `/api` al backend.
 El inicio de sesión redirige al formulario de Keycloak.
 
-El cliente Angular está generado desde el contrato OpenAPI. Si cambia un
-endpoint o sus DTOs, actualiza primero `backend/src/main/resources/static/openapi.yaml`
-y regenera el cliente:
+Springdoc publica el contrato a partir de los controladores y DTOs reales del
+backend. Para regenerar los servicios Angular con OpenAPI Generator oficial,
+ejecuta:
 
 ```powershell
 Set-Location .\frontend
 npm run generate-api
 ```
+
+El comando ejecuta `OpenApiDocumentTest` para escribir el contrato en
+`backend/target/generated/openapi.json` y luego genera el cliente en
+`frontend/src/app/generated-api`.
 
 ## Funciones implementadas
 
@@ -107,7 +164,9 @@ npm run generate-api
 - Ventas: comprobantes, historial, impresión del navegador y anulación con
   restitución de existencias.
 - Administración: vendedores vinculados al `sub` de Keycloak, métodos de pago,
-  datos del negocio, dashboard y reportes por fechas.
+  datos del negocio, dashboard y reportes. Los reportes permiten combinar
+  filtros por fechas, vendedor, cliente, método de pago, estado y producto; su
+  pantalla y estado de consulta están separados de `WorkspacePage`.
 - Acceso por roles en el frontend y el backend.
 
 Los impuestos todavía se registran como cero: falta definir la regla fiscal y
@@ -138,9 +197,51 @@ Frontend:
 
 ```powershell
 Set-Location .\frontend
+npm test -- --watch=false
 npm run build
 ```
 
-Las pruebas actuales cubren reglas transaccionales de venta. La aplicación aún
-requiere una prueba de integración contra MariaDB y un inicio de sesión real
-contra Keycloak antes de considerarse validada de extremo a extremo.
+Las pruebas backend actuales cubren reglas de venta, configuración, mapeo de
+inventario, productos, reportes, métodos de pago y vendedores. Las pruebas
+frontend cubren componentes y servicios. Estas pruebas no sustituyen una prueba
+de integración contra MariaDB ni una sesión real de Keycloak, necesarias para
+validar la aplicación de extremo a extremo.
+
+### Cobertura con SonarQube
+
+Los proyectos frontend y backend se analizan por separado con sus archivos
+`sonar-project.properties`. Ejecuta primero las pruebas para generar JaCoCo y
+LCOV:
+
+```powershell
+Set-Location .\backend
+mvn test
+Set-Location ..\frontend
+npm test -- --coverage
+```
+
+Con SonarQube disponible en `http://localhost:9000` y SonarScanner instalado en
+el `PATH`, crea en SonarQube los proyectos con las claves `VendeYA-Backend` y
+`vendeya-frontend` (o ajusta las claves de los archivos de propiedades para usar
+proyectos existentes). Luego crea un token de análisis con permiso para cada
+proyecto y úsalo solo en la sesión local de PowerShell (no lo escribas en el
+repositorio ni lo compartas):
+
+```powershell
+$secureToken = Read-Host "Token de análisis del backend" -AsSecureString
+$env:SONAR_TOKEN = [System.Net.NetworkCredential]::new("", $secureToken).Password
+Set-Location ..\backend
+sonar-scanner -Dsonar.token="$env:SONAR_TOKEN"
+Remove-Item Env:SONAR_TOKEN
+$secureToken = Read-Host "Token de análisis del frontend" -AsSecureString
+$env:SONAR_TOKEN = [System.Net.NetworkCredential]::new("", $secureToken).Password
+Set-Location ..\frontend
+sonar-scanner -Dsonar.token="$env:SONAR_TOKEN"
+Remove-Item Env:SONAR_TOKEN
+```
+
+Las exclusiones de cobertura no excluyen esos archivos del análisis estático:
+el backend omite DTOs, mapeadores y la clase de arranque, y el frontend omite
+plantillas HTML y el cliente OpenAPI generado. Revisa el porcentaje final en
+cada proyecto de SonarQube; no representa la cobertura si los reportes no se
+generaron antes del análisis.

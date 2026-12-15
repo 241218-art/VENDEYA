@@ -28,6 +28,22 @@ El proyecto utiliza estas variables de entorno:
 - `DB_USERNAME`: usuario MariaDB (la configuración de VS Code usa `pos_bodega_app`)
 - `DB_PASSWORD`: contraseña MariaDB, configurada localmente en `.env.local`
 - `SERVER_PORT`: opcional; por defecto `8080`
+- `KEYCLOAK_ADMIN_BASE_URL`: URL base de Keycloak; por defecto `http://localhost:8081`
+- `KEYCLOAK_ADMIN_REALM`: realm para crear vendedores; por defecto `pos-bodega`
+- `KEYCLOAK_ADMIN_CLIENT_ID`: cliente de servicio; por defecto `vendeya-provisioning`
+- `KEYCLOAK_ADMIN_CLIENT_SECRET`: secreto del cliente de servicio, solo en entorno local
+- `KEYCLOAK_FRONTEND_CLIENT_ID`: cliente OIDC de la app; por defecto `pos-bodega-frontend`
+- `KEYCLOAK_FRONTEND_REDIRECT_URI`: destino del enlace de invitación; por defecto `http://localhost:4200/`
+
+La creación de vendedores usa la cuenta de servicio del cliente confidencial de
+Keycloak, con los roles `realm-management/manage-users` y `view-realm`. El secreto
+se queda en el backend. Keycloak debe tener configurado SMTP para enviar una
+invitación que solicite verificar el correo y establecer la contraseña. El secreto
+SMTP de Gmail se configura únicamente en **Realm settings → Email**; no se guarda
+en Angular ni en el repositorio.
+En Keycloak 26.8 o posterior, asigna además el alcance integrado `kc-admin-api`
+al cliente `vendeya-provisioning` como alcance predeterminado; el backend lo
+solicita explícitamente al obtener el token de servicio.
 
 ### Crear el usuario de aplicación
 
@@ -93,7 +109,11 @@ mvn test
 - `GET /api/reportes/ventas?desde=AAAA-MM-DD&hasta=AAAA-MM-DD`
 - `GET, PUT /api/configuracion/negocio`
 
-Los endpoints de negocio requieren JWT del realm `pos-bodega`; Swagger/OpenAPI
-se puede consultar sin autenticación. El contrato fuente es
-`src/main/resources/static/openapi.yaml`; Swagger UI lo muestra y el frontend
-genera sus servicios Angular a partir del mismo archivo.
+Los endpoints de negocio requieren JWT del realm `pos-bodega` enviado como
+Bearer token en la cabecera `Authorization`, y las sesiones son stateless. Por
+eso CSRF se ignora solo en `/api/**`; fuera de la API la protección permanece
+activa. Swagger/OpenAPI se puede consultar sin autenticación. Springdoc genera
+el contrato desde los controladores y DTOs en `/v3/api-docs`; Swagger UI consume
+esa especificación. El frontend ejecuta `OpenApiDocumentTest` para guardar una
+copia reproducible en `target/generated/openapi.json`, que OpenAPI Generator
+usa al ejecutar `npm run generate-api`.
