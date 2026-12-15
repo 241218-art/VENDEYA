@@ -1,8 +1,11 @@
 package com.posbodega.modules.producto.domain;
 
+import com.posbodega.common.persistence.AuditableEntity;
 import com.posbodega.modules.categoria.domain.Categoria;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -12,11 +15,10 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
 import java.math.BigDecimal;
-import java.time.Instant;
 
 @Entity
 @Table(name = "productos")
-public class Producto {
+public class Producto extends AuditableEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -34,6 +36,9 @@ public class Producto {
     @Column(length = 500)
     private String descripcion;
 
+    @Column(name = "imagen", columnDefinition = "LONGTEXT")
+    private String imagen;
+
     @Column(name = "precio_compra", nullable = false, precision = 12, scale = 2)
     private BigDecimal precioCompra;
 
@@ -43,18 +48,13 @@ public class Producto {
     @Column(name = "stock_minimo", nullable = false, precision = 12, scale = 3)
     private BigDecimal stockMinimo;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "unidad_venta", nullable = false, length = 20)
+    private UnidadVenta unidadVenta = UnidadVenta.UNIDAD;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "categoria_id", nullable = false)
     private Categoria categoria;
-
-    @Column(nullable = false)
-    private boolean activo = true;
-
-    @Column(name = "creado_en", nullable = false, insertable = false, updatable = false)
-    private Instant creadoEn;
-
-    @Column(name = "actualizado_en", nullable = false, insertable = false, updatable = false)
-    private Instant actualizadoEn;
 
     public Long getId() {
         return id;
@@ -96,6 +96,14 @@ public class Producto {
         this.descripcion = descripcion;
     }
 
+    public String getImagen() {
+        return imagen;
+    }
+
+    public void setImagen(String imagen) {
+        this.imagen = imagen;
+    }
+
     public BigDecimal getPrecioCompra() {
         return precioCompra;
     }
@@ -120,27 +128,19 @@ public class Producto {
         this.stockMinimo = stockMinimo;
     }
 
+    public UnidadVenta getUnidadVenta() {
+        return unidadVenta;
+    }
+
+    public void setUnidadVenta(UnidadVenta unidadVenta) {
+        this.unidadVenta = unidadVenta;
+    }
+
     public Categoria getCategoria() {
         return categoria;
     }
 
     public void setCategoria(Categoria categoria) {
         this.categoria = categoria;
-    }
-
-    public boolean isActivo() {
-        return activo;
-    }
-
-    public void setActivo(boolean activo) {
-        this.activo = activo;
-    }
-
-    public Instant getCreadoEn() {
-        return creadoEn;
-    }
-
-    public Instant getActualizadoEn() {
-        return actualizadoEn;
     }
 }

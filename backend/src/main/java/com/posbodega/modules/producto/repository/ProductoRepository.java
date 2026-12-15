@@ -8,5 +8,7 @@ import java.util.Optional;
 public interface ProductoRepository extends JpaRepository<Producto, Long> {
     long countByActivoTrue();
 
+    boolean existsByCodigo(String codigo);
+
     Optional<Producto> findByCodigoBarrasAndActivoTrue(String codigoBarras);
 }

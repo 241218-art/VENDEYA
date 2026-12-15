@@ -20,6 +20,7 @@ public interface ProductoMapper {
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "activo", ignore = true)
     @Mapping(target = "categoria", source = "categoriaId", qualifiedByName = "categoriaReference")
+    @Mapping(target = "imagen", source = "imagen")
     Producto toEntity(ProductoRequestDto request);
 
     @Mapping(target = "categoriaId", source = "categoria.id")

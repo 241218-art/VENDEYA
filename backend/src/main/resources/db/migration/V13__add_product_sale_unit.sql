@@ -1,0 +1,2 @@
+ALTER TABLE productos
+    ADD COLUMN unidad_venta VARCHAR(20) NOT NULL DEFAULT 'UNIDAD';
