@@ -14,6 +14,9 @@ public record ConfiguracionNegocioDto(
         @Size(max = 30) String telefono,
         @Email @Size(max = 254) String correo,
         @NotBlank @Pattern(regexp = "[A-Z]{3}") String moneda,
+        @Size(max = 12) String simboloMoneda,
+        @Size(max = 500) String mensajePieTicket,
+        @Pattern(regexp = "58|80") String tamanoPapel,
         Instant actualizadoEn
 ) {
 }

@@ -35,6 +35,15 @@ public class ConfiguracionNegocio {
     @Column(nullable = false, length = 3)
     private String moneda = "PEN";
 
+    @Column(name = "simbolo_moneda", nullable = false, length = 12)
+    private String simboloMoneda = "S/";
+
+    @Column(name = "mensaje_pie_ticket", length = 500)
+    private String mensajePieTicket;
+
+    @Column(name = "tamano_papel", nullable = false, length = 2)
+    private String tamanoPapel = "58";
+
     @Column(name = "actualizado_en", nullable = false, insertable = false, updatable = false)
     private Instant actualizadoEn;
 
@@ -50,5 +59,11 @@ public class ConfiguracionNegocio {
     public void setCorreo(String correo) { this.correo = correo; }
     public String getMoneda() { return moneda; }
     public void setMoneda(String moneda) { this.moneda = moneda; }
+    public String getSimboloMoneda() { return simboloMoneda; }
+    public void setSimboloMoneda(String simboloMoneda) { this.simboloMoneda = simboloMoneda; }
+    public String getMensajePieTicket() { return mensajePieTicket; }
+    public void setMensajePieTicket(String mensajePieTicket) { this.mensajePieTicket = mensajePieTicket; }
+    public String getTamanoPapel() { return tamanoPapel; }
+    public void setTamanoPapel(String tamanoPapel) { this.tamanoPapel = tamanoPapel; }
     public Instant getActualizadoEn() { return actualizadoEn; }
 }

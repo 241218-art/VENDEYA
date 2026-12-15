@@ -1,6 +1,7 @@
 package com.posbodega.modules.dashboard.service.impl;
 
 import com.posbodega.modules.dashboard.dto.DashboardResponseDto;
+import com.posbodega.modules.dashboard.mapper.DashboardMapper;
 import com.posbodega.modules.dashboard.service.DashboardService;
 import com.posbodega.common.security.UsuarioActualService;
 import com.posbodega.modules.inventario.repository.InventarioRepository;
@@ -10,7 +11,6 @@ import com.posbodega.modules.venta.repository.VentaRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
@@ -24,17 +24,20 @@ public class DashboardServiceImpl implements DashboardService {
     private final ProductoRepository productoRepository;
     private final InventarioRepository inventarioRepository;
     private final UsuarioActualService usuarioActualService;
+    private final DashboardMapper dashboardMapper;
 
     public DashboardServiceImpl(
             VentaRepository ventaRepository,
             ProductoRepository productoRepository,
             InventarioRepository inventarioRepository,
-            UsuarioActualService usuarioActualService
+            UsuarioActualService usuarioActualService,
+            DashboardMapper dashboardMapper
     ) {
         this.ventaRepository = ventaRepository;
         this.productoRepository = productoRepository;
         this.inventarioRepository = inventarioRepository;
         this.usuarioActualService = usuarioActualService;
+        this.dashboardMapper = dashboardMapper;
     }
 
     @Override
@@ -50,7 +53,7 @@ public class DashboardServiceImpl implements DashboardService {
                 ? ventaRepository.findTop5ByEstadoOrderByFechaVentaDesc("COMPLETADA")
                 : ventaRepository.findTop5ByEstadoAndVendedor_IdOrderByFechaVentaDesc("COMPLETADA", vendedorId);
         List<DashboardResponseDto.VentaRecienteDto> recientes = ventasRecientes.stream()
-                .map(DashboardServiceImpl::toRecent)
+                .map(dashboardMapper::toRecent)
                 .toList();
         return new DashboardResponseDto(
                 (vendedorId == null
@@ -65,14 +68,4 @@ public class DashboardServiceImpl implements DashboardService {
         );
     }
 
-    private static DashboardResponseDto.VentaRecienteDto toRecent(Venta venta) {
-        return new DashboardResponseDto.VentaRecienteDto(
-                venta.getId(),
-                venta.getNumeroComprobante(),
-                venta.getFechaVenta(),
-                venta.getVendedor().getNombres() + " " + venta.getVendedor().getApellidos(),
-                venta.getTotal(),
-                venta.getEstado()
-        );
-    }
 }
