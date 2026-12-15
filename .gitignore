@@ -3,3 +3,9 @@
 backend/target/
 frontend/node_modules/
 frontend/dist/
+
+# Local analysis output and workspace-only agent skills
+**/.scannerwork/
+**/.tsupgrader/
+/.agents/skills/
+/skills-lock.json
