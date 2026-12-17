@@ -12,9 +12,13 @@ MariaDB, Flyway y Keycloak.
 
 ## Base de datos
 
-La base `pos_bodega` ya fue creada en HeidiSQL. Si necesitas recrear solo la
-base vacía, ejecuta `backend/database/00_create_database.sql`. No crees las
-tablas manualmente: Flyway aplica las migraciones V1–V10 al iniciar el backend.
+En desarrollo local, conserva la base `pos_bodega` y las migraciones Flyway
+V1–V14; Flyway las aplica al arrancar el perfil local. Para una instalación
+nueva en nube, ejecuta una sola vez `backend/database/00_create_database.sql` y
+luego `backend/database/01_create_initial_schema.sql` con un usuario administrador
+de MariaDB y arranca con el perfil `cloud`. Ese
+perfil desactiva Flyway y Hibernate solo valida el esquema existente. No ejecutes
+el script inicial sobre una base con datos.
 
 La cuenta de aplicación se prepara con `backend/database/02_create_app_user.sql`.
 Sustituye el marcador por una contraseña local en la consulta de HeidiSQL, pero
@@ -37,6 +41,43 @@ Completa `DB_PASSWORD` localmente con la misma contraseña que configuraste en
 HeidiSQL. Completa `KEYCLOAK_ADMIN_CLIENT_SECRET` con el secreto local del
 cliente de servicio de Keycloak. Ambos valores deben permanecer locales: no
 compartas este archivo ni capturas de su contenido.
+
+### Preparación del entorno cloud
+
+El archivo `.env.cloud.example` enumera las variables requeridas y marcadores
+para reemplazar cuando definas el proveedor y los dominios. No contiene
+credenciales reales y no debe usarse como almacén de secretos. Configura
+`DB_PASSWORD` y `KEYCLOAK_ADMIN_CLIENT_SECRET` en el gestor de secretos del
+proveedor o de TeamCity. Las variables `KEYCLOAK_ISSUER_URI`,
+`KEYCLOAK_JWK_SET_URI`, `KEYCLOAK_ADMIN_BASE_URL`, `KEYCLOAK_FRONTEND_REDIRECT_URI`
+y `CORS_ALLOWED_ORIGINS` deben usar las direcciones públicas reales.
+
+Arranca el backend con `SPRING_PROFILES_ACTIVE=cloud`. Ejecuta primero el SQL
+inicial con una cuenta administradora; la cuenta usada por la aplicación debe
+tener permisos de lectura y escritura necesarios para operar, no permisos de
+administración del esquema. En Keycloak configura el cliente frontend con el
+dominio de VendeYA en **Valid redirect URIs** y **Web origins**. El frontend
+carga la URL HTTPS del backend y la URL de Keycloak desde la configuración de
+`frontend/public/runtime-config.js`. El interceptor solo adjunta el JWT al
+origen HTTPS configurado para la API; el backend permite el dominio del frontend
+mediante `CORS_ALLOWED_ORIGINS`.
+
+Después de compilar el frontend en Windows, el paso de publicación genera el
+archivo público de runtime con la URL que proporciona TeamCity o el entorno de
+despliegue (sin añadir secretos al bundle):
+
+```powershell
+cd frontend
+npm run build
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\write-runtime-config.ps1
+```
+
+Define `VENDAYA_KEYCLOAK_URL` y `VENDAYA_API_URL` como URL HTTPS antes de
+ejecutar el script. `VENDAYA_API_URL` debe ser el origen del backend; la app
+agrega las rutas `/api`. El realm y cliente pueden ajustarse mediante
+`VENDAYA_KEYCLOAK_REALM` y `VENDAYA_KEYCLOAK_CLIENT_ID`; sus valores
+predeterminados son `pos-bodega` y `pos-bodega-frontend`. Publica luego
+`frontend/dist/frontend/browser`.
 
 ## Keycloak
 
@@ -119,8 +160,9 @@ al rol `VENDEDOR`; `ADMIN` conserva el acceso de lectura al historial.
 ## Iniciar el backend
 
 En VS Code, selecciona **Run and Debug → POS Bodega API** y pulsa F5. La
-configuración lee las credenciales de `.env.local`. Al iniciar, Flyway crea las
-tablas que falten y registra sus migraciones.
+configuración local lee las credenciales de `.env.local`; Flyway aplica las
+migraciones locales pendientes. Para cloud, usa el perfil `cloud` descrito arriba,
+que valida el esquema manual sin ejecutar migraciones al arrancar.
 
 - API: `http://localhost:8080`
 - Swagger UI: `http://localhost:8080/swagger-ui.html`
@@ -231,12 +273,12 @@ repositorio ni lo compartas):
 $secureToken = Read-Host "Token de análisis del backend" -AsSecureString
 $env:SONAR_TOKEN = [System.Net.NetworkCredential]::new("", $secureToken).Password
 Set-Location ..\backend
-sonar-scanner -Dsonar.token="$env:SONAR_TOKEN"
+sonar-scanner
 Remove-Item Env:SONAR_TOKEN
 $secureToken = Read-Host "Token de análisis del frontend" -AsSecureString
 $env:SONAR_TOKEN = [System.Net.NetworkCredential]::new("", $secureToken).Password
 Set-Location ..\frontend
-sonar-scanner -Dsonar.token="$env:SONAR_TOKEN"
+sonar-scanner
 Remove-Item Env:SONAR_TOKEN
 ```
 

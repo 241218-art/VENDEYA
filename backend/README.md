@@ -16,9 +16,16 @@ La guía general de instalación, Keycloak y frontend está en el [README princi
 3. Ejecuta el contenido de `database/00_create_database.sql`.
 4. Actualiza el árbol de bases de datos y verifica que exista `pos_bodega`.
 
-No crees las tablas manualmente. Al iniciar Spring Boot, Flyway ejecuta y
-registra las migraciones de `src/main/resources/db/migration`. No se debe
-cambiar `ddl-auto` a `update`.
+En desarrollo local, Flyway aplica y registra V1–V14 al iniciar Spring Boot.
+No cambies `ddl-auto` a `update`.
+
+Para una base nueva de nube, ejecuta `database/00_create_database.sql` y luego
+`database/01_create_initial_schema.sql` una sola vez con una cuenta
+administradora. El segundo script crea el esquema completo y los datos iniciales
+de métodos de pago y consumidor final. Arranca con el perfil
+`cloud`: Flyway está desactivado y Hibernate usa `ddl-auto=validate`, por lo que
+el backend falla si falta una tabla o columna, pero no crea ni altera tablas.
+Conservamos las migraciones V1–V14 como historial y para el flujo local.
 
 ## Configuración de conexión
 
@@ -34,6 +41,14 @@ El proyecto utiliza estas variables de entorno:
 - `KEYCLOAK_ADMIN_CLIENT_SECRET`: secreto del cliente de servicio, solo en entorno local
 - `KEYCLOAK_FRONTEND_CLIENT_ID`: cliente OIDC de la app; por defecto `pos-bodega-frontend`
 - `KEYCLOAK_FRONTEND_REDIRECT_URI`: destino del enlace de invitación; por defecto `http://localhost:4200/`
+- `CORS_ALLOWED_ORIGINS`: orígenes permitidos separados por coma; localmente usa Angular en los puertos `4200` de localhost.
+
+El perfil cloud requiere `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`,
+`KEYCLOAK_ISSUER_URI`, `KEYCLOAK_JWK_SET_URI`, `KEYCLOAK_ADMIN_BASE_URL`,
+`KEYCLOAK_ADMIN_CLIENT_SECRET`, `KEYCLOAK_FRONTEND_REDIRECT_URI`,
+`JWT_AUDIENCE` y `CORS_ALLOWED_ORIGINS`. Consulta `.env.cloud.example` para los marcadores de
+dominios. Define contraseñas y secretos en el gestor de secretos de tu proveedor
+o de TeamCity; nunca guardes ese ejemplo con valores reales.
 
 La creación de vendedores usa la cuenta de servicio del cliente confidencial de
 Keycloak, con los roles `realm-management/manage-users` y `view-realm`. El secreto
@@ -52,8 +67,12 @@ solicita explícitamente al obtener el token de servicio.
 3. Ejecuta el script conectado con una cuenta que pueda crear usuarios y conceder permisos.
 4. No guardes los cambios del archivo con la contraseña ni la compartas por el chat.
 
-El usuario solo tendrá permisos sobre `pos_bodega`, incluidos los necesarios para
-que Flyway aplique las migraciones.
+El usuario local tiene permisos para que Flyway aplique migraciones. Para nube,
+usa una cuenta distinta de ejecución con permisos de lectura y escritura de los
+datos; no le concedas `CREATE`, `ALTER` ni `DROP` si el esquema se administra
+manualmente. El ejemplo `database/03_create_cloud_runtime_user.sql` crea esa
+cuenta de ejecución con permisos de datos solamente; reemplaza el host y la
+contraseña en la sesión SQL, sin guardar esos valores en el archivo.
 
 ### Iniciar el backend desde VS Code
 
@@ -68,6 +87,11 @@ También puedes iniciar con PowerShell después de definir `DB_USERNAME` y
 ```powershell
 mvn spring-boot:run
 ```
+
+Para verificar el perfil cloud localmente, carga variables válidas de una base
+ya inicializada y ejecuta `mvn spring-boot:run -Dspring-boot.run.profiles=cloud`.
+El log debe indicar el perfil `cloud`, no mostrar una ejecución de migraciones
+Flyway y terminar el arranque con éxito tras validar el esquema.
 
 No escribas contraseñas reales en este archivo ni las agregues al control de
 versiones.
