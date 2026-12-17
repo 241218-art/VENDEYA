@@ -78,6 +78,17 @@ class VentaAuthorizationTest {
     }
 
     @Test
+    void userWithoutVendorRoleCannotCreateSale() throws Exception {
+        mockMvc.perform(post("/api/ventas")
+                        .with(jwt().authorities(() -> "ROLE_AUDITOR"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_SALE))
+                .andExpect(status().isForbidden());
+
+        verify(ventaService, never()).crear(any(VentaRequestDto.class));
+    }
+
+    @Test
     void adminWithVendorRoleStillCannotCreateSale() throws Exception {
         mockMvc.perform(post("/api/ventas")
                         .with(jwt().authorities(() -> "ROLE_ADMIN", () -> "ROLE_VENDEDOR"))
