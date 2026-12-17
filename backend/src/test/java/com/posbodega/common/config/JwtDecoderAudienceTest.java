@@ -79,6 +79,12 @@ class JwtDecoderAudienceTest {
     }
 
     @Test
+    void rejectsUnexpectedRequiredAudienceConfiguration() {
+        assertThrows(IllegalArgumentException.class,
+                () -> SecurityConfig.jwtValidator(ISSUER, "account"));
+    }
+
+    @Test
     void rejectsTokenFromDifferentIssuer() throws Exception {
         String token = signedToken("https://identity.example.test/realms/other", List.of(AUDIENCE),
                 Instant.now().plusSeconds(300), List.of());

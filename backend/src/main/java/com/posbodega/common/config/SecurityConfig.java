@@ -37,6 +37,7 @@ public class SecurityConfig {
     private static final String ADMIN_ROLE_ALIAS = "ADMINISTRACIÓN";
     private static final String VENDOR_ROLE = "VENDEDOR";
     private static final String LEGACY_VENDOR_ROLE = "PROVEEDOR";
+    private static final String REQUIRED_JWT_AUDIENCE = "vendeya-api";
     private static final String ADMIN_AUTHORITY = "ROLE_" + ADMIN_ROLE;
     private static final String VENDOR_AUTHORITY = "ROLE_" + VENDOR_ROLE;
     private static final String PRODUCTS_PATH = "/api/productos/**";
@@ -58,6 +59,9 @@ public class SecurityConfig {
         String requiredAudience = audience == null ? "" : audience.trim();
         if (requiredAudience.isEmpty()) {
             throw new IllegalArgumentException("La audiencia JWT requerida no puede estar vacia.");
+        }
+        if (!REQUIRED_JWT_AUDIENCE.equals(requiredAudience)) {
+            throw new IllegalArgumentException("La audiencia JWT configurada debe ser vendeya-api.");
         }
 
         OAuth2TokenValidator<Jwt> audienceValidator = jwt -> jwt.getAudience() != null
