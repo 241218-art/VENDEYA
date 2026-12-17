@@ -12,6 +12,7 @@ describe('authInterceptor', () => {
   };
 
   beforeEach(() => {
+    window.__VENDEYA_CONFIG__ = undefined;
     auth.accessToken.mockReset().mockResolvedValue('old-token');
     auth.refreshAccessToken.mockReset().mockResolvedValue('new-token');
     auth.logout.mockReset();
@@ -48,6 +49,19 @@ describe('authInterceptor', () => {
       firstValueFrom(runInterceptor(new HttpRequest('GET', '/api/ventas'), next))
     ).rejects.toBe(refreshError);
 
+    expect(auth.logout).toHaveBeenCalledOnce();
+  });
+
+  it('closes the Keycloak session when reading the access token fails', async () => {
+    const tokenError = new Error('token unavailable');
+    auth.accessToken.mockRejectedValue(tokenError);
+    const next = vi.fn<HttpHandlerFn>(() => of(new HttpResponse({ body: 'ok' })));
+
+    await expect(
+      firstValueFrom(runInterceptor(new HttpRequest('GET', '/api/ventas'), next))
+    ).rejects.toBe(tokenError);
+
+    expect(next).not.toHaveBeenCalled();
     expect(auth.logout).toHaveBeenCalledOnce();
   });
 
@@ -88,6 +102,47 @@ describe('authInterceptor', () => {
 
     expect(auth.accessToken).not.toHaveBeenCalled();
     expect(auth.refreshAccessToken).not.toHaveBeenCalled();
+  });
+
+  it('adds the access token to the configured HTTPS API origin in cloud', async () => {
+    window.__VENDEYA_CONFIG__ = { apiBaseUrl: 'https://api.vendeya.example' };
+    const sent: HttpRequest<unknown>[] = [];
+    const next: HttpHandlerFn = (request) => {
+      sent.push(request);
+      return of(new HttpResponse({ body: 'ok' }));
+    };
+
+    await firstValueFrom(runInterceptor(
+      new HttpRequest('GET', 'https://api.vendeya.example/api/ventas'),
+      next
+    ));
+
+    expect(sent[0].headers.get('Authorization')).toBe('Bearer old-token');
+    expect(auth.accessToken).toHaveBeenCalledOnce();
+  });
+
+  it('does not send the token to an origin different from the configured API', async () => {
+    window.__VENDEYA_CONFIG__ = { apiBaseUrl: 'https://api.vendeya.example' };
+    const next: HttpHandlerFn = () => of(new HttpResponse({ body: 'ok' }));
+
+    await firstValueFrom(runInterceptor(
+      new HttpRequest('GET', 'https://other.example/api/ventas'),
+      next
+    ));
+
+    expect(auth.accessToken).not.toHaveBeenCalled();
+  });
+
+  it('does not attach the token when the configured API URL is not HTTPS', async () => {
+    window.__VENDEYA_CONFIG__ = { apiBaseUrl: 'http://api.vendeya.example' };
+    const next: HttpHandlerFn = () => of(new HttpResponse({ body: 'ok' }));
+
+    await firstValueFrom(runInterceptor(
+      new HttpRequest('GET', 'http://api.vendeya.example/api/ventas'),
+      next
+    ));
+
+    expect(auth.accessToken).not.toHaveBeenCalled();
   });
 
   function runInterceptor(request: HttpRequest<unknown>, next: HttpHandlerFn) {

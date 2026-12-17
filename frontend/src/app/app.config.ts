@@ -12,7 +12,7 @@ export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
     provideHttpClient(withInterceptors([httpErrorInterceptor, authInterceptor])),
-    provideApi(''),
+    provideApi(window.__VENDEYA_CONFIG__?.apiBaseUrl?.trim() || ''),
     provideRouter(routes),
     provideAppInitializer(() => inject(AuthService).initialize())
   ]

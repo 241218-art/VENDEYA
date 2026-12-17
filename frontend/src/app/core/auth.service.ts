@@ -5,6 +5,7 @@ export type ApplicationRole = 'ADMIN' | 'VENDEDOR';
 export type LoginProfile = 'admin' | 'seller';
 
 interface VendeyaRuntimeConfig {
+  apiBaseUrl?: string;
   keycloakUrl?: string;
   keycloakRealm?: string;
   keycloakClientId?: string;

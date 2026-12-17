@@ -7,34 +7,63 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
   if (!targetsApi(request.url)) return next(request);
 
   const auth = inject(AuthService);
-  return from(auth.accessToken()).pipe(
-    catchError((error: unknown) => {
-      auth.logout();
-      return throwError(() => error);
-    }),
-    switchMap((token) => {
-      const authenticatedRequest = withToken(request, token);
-      return next(authenticatedRequest).pipe(
-        catchError((error: unknown) => {
-          if (!isUnauthorized(error)) return throwError(() => error);
+  return authenticateRequest(request, next, auth);
+};
 
-          return from(auth.refreshAccessToken()).pipe(
-            catchError((refreshError: unknown) => {
-              auth.logout();
-              return throwError(() => refreshError);
-            }),
-            switchMap((refreshedToken) => next(withToken(request, refreshedToken)).pipe(
-              catchError((retryError: unknown) => {
-                if (isUnauthorized(retryError)) auth.logout();
-                return throwError(() => retryError);
-              })
-            ))
-          );
-        })
-      );
+function authenticateRequest(
+  request: Parameters<HttpInterceptorFn>[0],
+  next: Parameters<HttpInterceptorFn>[1],
+  auth: AuthService
+) {
+  return from(auth.accessToken()).pipe(
+    catchError((error: unknown) => logoutAndRethrow(auth, error)),
+    switchMap((token) => sendAuthenticatedRequest(request, next, auth, token))
+  );
+}
+
+function sendAuthenticatedRequest(
+  request: Parameters<HttpInterceptorFn>[0],
+  next: Parameters<HttpInterceptorFn>[1],
+  auth: AuthService,
+  token: string | undefined
+) {
+  return next(withToken(request, token)).pipe(
+    catchError((error: unknown) => refreshAfterUnauthorized(request, next, auth, error))
+  );
+}
+
+function refreshAfterUnauthorized(
+  request: Parameters<HttpInterceptorFn>[0],
+  next: Parameters<HttpInterceptorFn>[1],
+  auth: AuthService,
+  error: unknown
+) {
+  if (!isUnauthorized(error)) return throwError(() => error);
+
+  return from(auth.refreshAccessToken()).pipe(
+    catchError((refreshError: unknown) => logoutAndRethrow(auth, refreshError)),
+    switchMap((token) => retryWithRefreshedToken(request, next, auth, token))
+  );
+}
+
+function retryWithRefreshedToken(
+  request: Parameters<HttpInterceptorFn>[0],
+  next: Parameters<HttpInterceptorFn>[1],
+  auth: AuthService,
+  token: string
+) {
+  return next(withToken(request, token)).pipe(
+    catchError((error: unknown) => {
+      if (isUnauthorized(error)) auth.logout();
+      return throwError(() => error);
     })
   );
-};
+}
+
+function logoutAndRethrow(auth: AuthService, error: unknown) {
+  auth.logout();
+  return throwError(() => error);
+}
 
 function withToken(
   request: Parameters<HttpInterceptorFn>[0],
@@ -50,12 +79,25 @@ function isUnauthorized(error: unknown): error is HttpErrorResponse {
 }
 
 function targetsApi(url: string): boolean {
-  const origin = window.location.origin;
+  const configuredApiUrl = window.__VENDEYA_CONFIG__?.apiBaseUrl?.trim();
+  const apiOrigin = configuredApiUrl ? safeOrigin(configuredApiUrl) : window.location.origin;
+  if (!apiOrigin) return false;
+
   try {
-    const parsedUrl = new URL(url, origin);
-    return parsedUrl.origin === origin
+    const parsedUrl = new URL(url, apiOrigin);
+    return parsedUrl.origin === apiOrigin
       && (parsedUrl.pathname === '/api' || parsedUrl.pathname.startsWith('/api/'));
   } catch {
     return false;
+  }
+}
+
+function safeOrigin(url: string): string | null {
+  try {
+    const parsedUrl = new URL(url);
+    if (parsedUrl.protocol !== 'https:' || parsedUrl.username || parsedUrl.password) return null;
+    return parsedUrl.origin;
+  } catch {
+    return null;
   }
 }
