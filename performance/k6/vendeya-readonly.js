@@ -14,8 +14,8 @@ if (!token) {
   throw new Error('Define API_TOKEN en el entorno local antes de ejecutar la prueba.');
 }
 
-if (!Number.isInteger(vus) || vus < 1 || vus > 50) {
-  throw new Error('VUS debe ser un entero entre 1 y 50.');
+if (!Number.isInteger(vus) || vus < 1 || vus > 200) {
+  throw new Error('VUS debe ser un entero entre 1 y 200.');
 }
 
 export const options = {
@@ -27,7 +27,7 @@ export const options = {
   ],
   thresholds: {
     http_req_duration: [{
-      threshold: 'p(95)<3000',
+      threshold: 'p(95)<=3000',
       abortOnFail: true,
       delayAbortEval: '15s'
     }],
@@ -37,7 +37,7 @@ export const options = {
       delayAbortEval: '15s'
     }],
     business_flow_duration: [{
-      threshold: 'p(95)<3000',
+      threshold: 'p(95)<=3000',
       abortOnFail: true,
       delayAbortEval: '15s'
     }],
@@ -55,11 +55,17 @@ export default function () {
 
   const dashboard = http.get(`${baseUrl}/api/dashboard`, params);
   const products = http.get(`${baseUrl}/api/productos`, params);
+  const inventory = http.get(`${baseUrl}/api/inventario`, params);
   const categories = http.get(`${baseUrl}/api/categorias`, params);
+  const today = new Date().toISOString().slice(0, 10);
+  const lastWeek = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const sales = http.get(`${baseUrl}/api/reportes/ventas?desde=${lastWeek}&hasta=${today}`, params);
 
   check(dashboard, { 'dashboard responde 200': (response) => response.status === 200 });
   check(products, { 'productos responde 200': (response) => response.status === 200 });
+  check(inventory, { 'inventario responde 200': (response) => response.status === 200 });
   check(categories, { 'categorías responde 200': (response) => response.status === 200 });
+  check(sales, { 'reporte de ventas responde 200': (response) => response.status === 200 });
 
   businessFlowDuration.add(Date.now() - startedAt);
   sleep(1);

@@ -1,8 +1,8 @@
 [CmdletBinding()]
 param(
     [string]$BaseUrl = 'http://localhost:8080',
-    [int]$MaxVUs = 50,
-    [int]$HoldSeconds = 30,
+    [int]$MaxVUs = 200,
+    [int]$HoldSeconds = 15,
     [string]$K6Path
 )
 
@@ -12,8 +12,8 @@ $uri = [Uri]$BaseUrl
 if ($uri.Host -notin @('localhost', '127.0.0.1', '::1')) {
     throw 'Por seguridad, esta prueba solo acepta un host local (localhost/loopback).'
 }
-if ($MaxVUs -lt 5 -or $MaxVUs -gt 50) {
-    throw 'MaxVUs debe estar entre 5 y 50.'
+if ($MaxVUs -lt 10 -or $MaxVUs -gt 200) {
+    throw 'MaxVUs debe estar entre 10 y 200.'
 }
 if ($HoldSeconds -lt 10 -or $HoldSeconds -gt 120) {
     throw 'HoldSeconds debe estar entre 10 y 120.'
@@ -46,6 +46,7 @@ $results = @()
 $timestamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $outputDirectory = Join-Path $PSScriptRoot 'results'
 $scriptPath = Join-Path $PSScriptRoot 'vendeya-readonly.js'
+
 $failedAt = $null
 $k6Version = (& $K6Path version | Select-Object -First 1)
 
@@ -70,13 +71,13 @@ try {
         New-Item -ItemType Directory -Path $outputDirectory | Out-Null
     }
 
-    $levels = @(@(5, 10, 20, 30, 40, 50) | Where-Object { $_ -le $MaxVUs })
+    $levels = @(@(10, 25, 50, 100, 200) | Where-Object { $_ -le $MaxVUs })
     if ($levels[-1] -ne $MaxVUs) {
         $levels += $MaxVUs
     }
 
     foreach ($vus in $levels) {
-        $summaryPath = Join-Path $env:TEMP ("vendeya-k6-{0}-{1}-{2}.json" -f $timestamp, $vus, [guid]::NewGuid().ToString('N'))
+        $summaryPath = Join-Path $outputDirectory ("k6-summary-{0}-{1}-VUs.json" -f $timestamp, $vus)
         $k6Arguments = @(
             'run',
             '--include-system-env-vars',
@@ -93,6 +94,13 @@ try {
         $exitCode = $LASTEXITCODE
 
         $httpP95 = $null
+        $httpAvg = $null
+        $httpMin = $null
+        $httpMax = $null
+        $httpP90 = $null
+        $httpCount = $null
+        $httpRate = $null
+        $failedCount = $null
         $flowP95 = $null
         $failedRate = $null
         $checkRate = $null
@@ -102,6 +110,13 @@ try {
             if ($null -ne $metrics.http_req_duration.'p(95)') {
                 $httpP95 = [double]$metrics.http_req_duration.'p(95)'
             }
+            if ($null -ne $metrics.http_req_duration.avg) { $httpAvg = [double]$metrics.http_req_duration.avg }
+            if ($null -ne $metrics.http_req_duration.min) { $httpMin = [double]$metrics.http_req_duration.min }
+            if ($null -ne $metrics.http_req_duration.max) { $httpMax = [double]$metrics.http_req_duration.max }
+            if ($null -ne $metrics.http_req_duration.'p(90)') { $httpP90 = [double]$metrics.http_req_duration.'p(90)' }
+            if ($null -ne $metrics.http_reqs.count) { $httpCount = [long]$metrics.http_reqs.count }
+            if ($null -ne $metrics.http_reqs.rate) { $httpRate = [double]$metrics.http_reqs.rate }
+            if ($null -ne $metrics.http_req_failed.fails) { $failedCount = [long]$metrics.http_req_failed.fails }
             if ($null -ne $metrics.business_flow_duration.'p(95)') {
                 $flowP95 = [double]$metrics.business_flow_duration.'p(95)'
             }
@@ -111,18 +126,24 @@ try {
             if ($null -ne $metrics.checks.value) {
                 $checkRate = [double]$metrics.checks.value
             }
-            Remove-Item -LiteralPath $summaryPath -Force
         }
 
         $passed = $exitCode -eq 0 -and
-            $null -ne $httpP95 -and $httpP95 -lt 3000 -and
-            $null -ne $flowP95 -and $flowP95 -lt 3000 -and
+            $null -ne $httpP95 -and $httpP95 -le 3000 -and
+            $null -ne $flowP95 -and $flowP95 -le 3000 -and
             $null -ne $failedRate -and $failedRate -lt 0.01 -and
             $null -ne $checkRate -and $checkRate -gt 0.99
 
         $results += [pscustomobject]@{
             VUs = $vus
+            Requests = $httpCount
+            AverageMs = $httpAvg
+            MinimumMs = $httpMin
+            MaximumMs = $httpMax
+            HttpP90Ms = $httpP90
             HttpP95Ms = $httpP95
+            FailedRequests = $failedCount
+            Throughput = $httpRate
             FlowP95Ms = $flowP95
             FailedRate = $failedRate
             CheckRate = $checkRate
@@ -147,16 +168,32 @@ try {
     }
 
     $tableRows = foreach ($result in $results) {
-        $httpText = if ($null -ne $result.HttpP95Ms) { '{0:N0}' -f $result.HttpP95Ms } else { 'N/D' }
-        $flowText = if ($null -ne $result.FlowP95Ms) { '{0:N0}' -f $result.FlowP95Ms } else { 'N/D' }
+        $requestsText = if ($null -ne $result.Requests) { '{0:N0}' -f $result.Requests } else { 'N/D' }
+        $avgText = if ($null -ne $result.AverageMs) { '{0:N1}' -f $result.AverageMs } else { 'N/D' }
+        $minText = if ($null -ne $result.MinimumMs) { '{0:N1}' -f $result.MinimumMs } else { 'N/D' }
+        $maxText = if ($null -ne $result.MaximumMs) { '{0:N1}' -f $result.MaximumMs } else { 'N/D' }
+        $p90Text = if ($null -ne $result.HttpP90Ms) { '{0:N1}' -f $result.HttpP90Ms } else { 'N/D' }
+        $p95Text = if ($null -ne $result.HttpP95Ms) { '{0:N1}' -f $result.HttpP95Ms } else { 'N/D' }
+        $failedCountText = if ($null -ne $result.FailedRequests) {
+            '{0:N0}' -f $result.FailedRequests
+        } else {
+            'N/D'
+        }
+
+        $flowText = if ($null -ne $result.FlowP95Ms) {
+            '{0:N0}' -f $result.FlowP95Ms
+        } else {
+            'N/D'
+        }
+        $throughputText = if ($null -ne $result.Throughput) { '{0:N2}' -f $result.Throughput } else { 'N/D' }
         $failedText = if ($null -ne $result.FailedRate) { '{0:P2}' -f $result.FailedRate } else { 'N/D' }
         $checksText = if ($null -ne $result.CheckRate) { '{0:P2}' -f $result.CheckRate } else { 'N/D' }
         $status = if ($result.Passed) { 'Cumple' } else { 'No cumple' }
-        "| $($result.VUs) | $httpText | $flowText | $failedText | $checksText | $status |"
+        "| $($result.VUs) | $requestsText | $avgText | $minText | $maxText | $p90Text | $p95Text | $failedCountText | $failedText | $throughputText | $checksText | $status |"
     }
 
     $failedText = if ($null -ne $failedAt) { "$failedAt VUs (se detuvo el incremento)" } else { 'No se alcanzó el límite por fallos' }
-    $reportPath = Join-Path $outputDirectory "reporte-k6-$timestamp.md"
+    $reportPath = Join-Path (Split-Path $PSScriptRoot -Parent) 'REPORTE_K6_VENDEYA.md'
     $report = @"
 # Reporte de concurrencia K6 — VendeYA
 
@@ -166,21 +203,21 @@ try {
 - Escenario: consultas de solo lectura con usuario ADMIN
 - Duración estable por nivel: $HoldSeconds segundos; rampa de 5 segundos al inicio y al cierre
 - Niveles probados: $((($results | ForEach-Object { $_.VUs }) -join ', ')) VUs
-- Criterios: p95 de solicitudes y flujo menor a 3000 ms, errores HTTP menores a 1 % y checks exitosos mayores a 99 %
+- Criterios: p95 de solicitudes y flujo menor o igual a 3000 ms, errores HTTP menores a 1 % y checks exitosos mayores a 99 %
 
 ## Resultado
 
 **$capacityStatement**
 
-| Usuarios virtuales | p95 HTTP (ms) | p95 flujo (ms) | Errores HTTP | Checks correctos | Resultado |
-|---:|---:|---:|---:|---:|:---|
+| VUs | Solicitudes | Promedio ms | Mínimo ms | Máximo ms | p90 ms | p95 ms | Fallidas | Error % | Solicitudes/s | Checks % | Resultado |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|:---|
 $($tableRows -join "`n")
 
 Nivel donde se detuvo el incremento: $failedText.
 
 ## Escenario medido
 
-Cada usuario virtual repite, en este orden, `GET /api/dashboard`, `GET /api/productos` y `GET /api/categorias`, con una pausa de 1 segundo entre iteraciones. No se crean ventas ni se modifica el inventario.
+Cada usuario virtual realiza consultas autenticadas de solo lectura a `GET /api/dashboard`, `GET /api/productos`, `GET /api/inventario`, `GET /api/categorias` y `GET /api/reportes/ventas` (últimos siete días), con una pausa de 1 segundo entre iteraciones. El preflight comprueba que el JWT ADMIN puede consultar el dashboard. No se crean ventas ni se modifica el inventario. El flujo no automatiza el inicio de sesión interactivo de Keycloak: requiere un JWT temporal introducido de forma segura.
 
 ## Alcance y limitaciones
 
@@ -191,13 +228,22 @@ El resultado corresponde únicamente a esta máquina, datos, configuración y du
     Write-Host "Reporte guardado en: $reportPath"
     Write-Host $capacityStatement
 } finally {
-    if ($tokenPointer -ne [IntPtr]::Zero) {
-        [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($tokenPointer)
-    }
-    $secureToken.Dispose()
-    if ($null -eq $previousToken) {
-        Remove-Item Env:\API_TOKEN -ErrorAction SilentlyContinue
-    } else {
-        $env:API_TOKEN = $previousToken
+    try {
+        if ($tokenPointer -ne [IntPtr]::Zero) {
+            [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($tokenPointer)
+            $tokenPointer = [IntPtr]::Zero
+        }
+    } finally {
+        try {
+            if ($null -ne $secureToken) {
+                $secureToken.Dispose()
+            }
+        } finally {
+            if ($null -eq $previousToken) {
+                Remove-Item Env:\API_TOKEN -ErrorAction SilentlyContinue
+            } else {
+                $env:API_TOKEN = $previousToken
+            }
+        }
     }
 }
