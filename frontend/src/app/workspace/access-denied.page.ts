@@ -10,15 +10,33 @@ import { RouterLink } from '@angular/router';
     <main class="denied-page">
       <span class="denied-code">403</span>
       <h1>Acceso no autorizado</h1>
-      <p>Tu usuario no tiene un rol habilitado para esta sección.</p>
-      <a [routerLink]="homePath" class="button button-primary">Volver a mi inicio</a>
+      <p>{{ message }}</p>
+      @if (homePath; as path) {
+        <a [routerLink]="path" class="button button-primary">Volver a mi inicio</a>
+      } @else {
+        <button type="button" class="button button-primary" (click)="logoutWithoutRole()">
+          Cerrar sesión y volver al inicio de sesión
+        </button>
+      }
     </main>
   `
 })
 export class AccessDeniedPage {
   private readonly auth = inject(AuthService);
 
-  get homePath(): string {
-    return this.auth.hasRole('ADMIN') ? '/dashboard' : '/pos';
+  get homePath(): string | null {
+    if (this.auth.hasRole('ADMIN')) return '/dashboard';
+    if (this.auth.hasRole('VENDEDOR')) return '/pos';
+    return null;
+  }
+
+  get message(): string {
+    return this.auth.hasRecognizedRole()
+      ? 'Tu cuenta no tiene permisos para acceder a esta sección.'
+      : 'Tu cuenta inició sesión, pero no tiene asignado el rol ADMIN ni VENDEDOR. Solicita al administrador que revise tus permisos.';
+  }
+
+  logoutWithoutRole(): void {
+    this.auth.logoutForUnassignedRole();
   }
 }

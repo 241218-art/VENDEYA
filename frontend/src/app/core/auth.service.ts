@@ -4,6 +4,18 @@ import Keycloak from 'keycloak-js';
 export type ApplicationRole = 'ADMIN' | 'VENDEDOR';
 export type LoginProfile = 'admin' | 'seller';
 
+interface VendeyaRuntimeConfig {
+  keycloakUrl?: string;
+  keycloakRealm?: string;
+  keycloakClientId?: string;
+}
+
+declare global {
+  interface Window {
+    __VENDEYA_CONFIG__?: VendeyaRuntimeConfig;
+  }
+}
+
 interface AuthKeycloakClient {
   init(options: { onLoad: 'login-required'; pkceMethod: 'S256'; checkLoginIframe: false }): Promise<boolean>;
   tokenParsed?: {
@@ -21,11 +33,15 @@ interface AuthKeycloakClient {
 
 export const AUTH_KEYCLOAK_CLIENT = new InjectionToken<AuthKeycloakClient>('AUTH_KEYCLOAK_CLIENT', {
   providedIn: 'root',
-  factory: () => new Keycloak({
-    url: `${window.location.protocol}//${window.location.hostname}:8081`,
-    realm: 'pos-bodega',
-    clientId: 'pos-bodega-frontend'
-  })
+  factory: () => {
+    const runtimeConfig = window.__VENDEYA_CONFIG__;
+    const localKeycloakUrl = `${window.location.protocol}//${window.location.hostname}:8081`;
+    return new Keycloak({
+      url: runtimeConfig?.keycloakUrl?.trim() || localKeycloakUrl,
+      realm: runtimeConfig?.keycloakRealm?.trim() || 'pos-bodega',
+      clientId: runtimeConfig?.keycloakClientId?.trim() || 'pos-bodega-frontend'
+    });
+  }
 });
 
 export function readLoginProfilePreference(cookieHeader: string): LoginProfile | null {
@@ -91,6 +107,10 @@ export class AuthService {
     return hasApplicationRole(this.client.tokenParsed?.realm_access?.roles, role);
   }
 
+  hasRecognizedRole(): boolean {
+    return this.hasRole('ADMIN') || this.hasRole('VENDEDOR');
+  }
+
   hasAnyRole(roles: string[]): boolean {
     return roles.some((role) => role === 'ADMIN' || role === 'VENDEDOR'
       ? this.hasRole(role)
@@ -107,7 +127,7 @@ export class AuthService {
   }
 
   async accessToken(): Promise<string | undefined> {
-    if (!this.initialized || !this.client.authenticated) return undefined;
+    if (!this.initialized || !this.client.authenticated || !this.hasRecognizedRole()) return undefined;
     await this.client.updateToken(30);
     return this.client.token;
   }
@@ -122,7 +142,7 @@ export class AuthService {
   }
 
   private async updateAccessToken(): Promise<string> {
-    if (!this.initialized || !this.client.authenticated) {
+    if (!this.initialized || !this.client.authenticated || !this.hasRecognizedRole()) {
       throw new Error('No hay una sesión activa para renovar.');
     }
     await this.client.updateToken(-1);
@@ -137,5 +157,12 @@ export class AuthService {
     const profile = loginProfileForRoles(this.client.tokenParsed?.realm_access?.roles);
     if (profile) document.cookie = loginProfilePreferenceCookie(profile);
     void this.client.logout({ redirectUri: window.location.origin });
+  }
+
+  logoutForUnassignedRole(): void {
+    document.cookie = 'vendeya_login_profile=; max-age=0; path=/; SameSite=Lax';
+    void this.client.logout({
+      redirectUri: `${window.location.origin}/login-profile-mismatch.html`
+    });
   }
 }

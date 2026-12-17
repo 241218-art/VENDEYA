@@ -74,6 +74,32 @@ describe('AuthService', () => {
     await expect(service.refreshAccessToken()).rejects.toThrow('No hay una sesión activa para renovar.');
   });
 
+  it('does not expose or refresh a token when the authenticated account has no VendeYA role', async () => {
+    client.tokenParsed = { realm_access: { roles: ['UNRELATED'] } };
+    client.authenticated = true;
+    client.token = 'unassigned-role-token';
+    const service = TestBed.inject(AuthService);
+
+    await service.initialize();
+
+    expect(service.hasRecognizedRole()).toBe(false);
+    await expect(service.accessToken()).resolves.toBeUndefined();
+    await expect(service.refreshAccessToken()).rejects.toThrow('No hay una sesión activa para renovar.');
+    expect(client.updateToken).not.toHaveBeenCalled();
+  });
+
+  it('logs out an account without a recognized role and returns to the access information page', () => {
+    client.tokenParsed = { realm_access: { roles: ['UNRELATED'] } };
+    const service = TestBed.inject(AuthService);
+
+    service.logoutForUnassignedRole();
+
+    expect(document.cookie).not.toContain('vendeya_login_profile=');
+    expect(client.logout).toHaveBeenCalledWith({
+      redirectUri: `${window.location.origin}/login-profile-mismatch.html`
+    });
+  });
+
   it('logs out when the selected login profile does not match the realm role', async () => {
     document.cookie = 'vendeya_login_profile=seller; path=/';
     client.tokenParsed = { realm_access: { roles: ['ADMIN'] } };
