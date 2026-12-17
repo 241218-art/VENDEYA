@@ -6,7 +6,7 @@
   </header>
   <main class="reports-content">
     <section class="reports-overview" aria-label="Reportes de ventas">
-      <div><span class="eyebrow">ANÁLISIS</span><strong>Reportes de ventas</strong></div>
+      <div><strong>Reportes de ventas</strong></div>
       <p>Revisa ingresos y comprobantes del período registrado.</p>
     </section>
     <section class="reports-filter panel" aria-label="Filtrar reportes">
@@ -35,11 +35,13 @@
         <p class="inline-help" role="alert">{{ validationError() || facade.error() }}</p>
       }
     </section>
-    <div class="metric-grid report-metrics">
-      <article class="metric-card"><span class="metric-icon blue">▥</span><span class="metric-label">Total completadas</span><strong>{{ facade.report()?.cantidadCompletadas ?? 0 }}</strong><small>Ventas válidas en el período</small></article>
-      <article class="metric-card"><span class="metric-icon green">↗</span><span class="metric-label">Ingresos registrados</span><strong>{{ facade.report()?.totalIngresos ?? 0 | currency:facade.currencyCode():facade.currencySymbol():'1.2-2' }}</strong><small>Sin contar ventas anuladas</small></article>
-      <article class="metric-card"><span class="metric-icon amber">×</span><span class="metric-label">Anulaciones</span><strong>{{ facade.report()?.cantidadAnuladas ?? 0 }}</strong><small>Con stock restituido</small></article>
-    </div>
+    <section class="report-summary" aria-label="Resumen del reporte">
+      <dl>
+        <div><dt>Ventas completadas</dt><dd>{{ facade.report()?.cantidadCompletadas ?? 0 }}</dd><small>Operaciones válidas del período</small></div>
+        <div><dt>Ingresos registrados</dt><dd>{{ facade.report()?.totalIngresos ?? 0 | currency:facade.currencyCode():facade.currencySymbol():'1.2-2' }}</dd><small>Excluye ventas anuladas</small></div>
+        <div><dt>Anulaciones</dt><dd>{{ facade.report()?.cantidadAnuladas ?? 0 }}</dd><small>Con stock restituido</small></div>
+      </dl>
+    </section>
     <section class="panel reports-detail">
       <div class="panel-heading"><div><h3>Detalle de ventas</h3><p>El historial completo está disponible para impresión individual.</p></div></div>
       <div class="table-wrap reports-sales-table"><table><thead><tr><th>Fecha</th><th>Comprobante</th><th>Vendedor</th><th>Estado</th><th class="align-right">Total</th></tr></thead><tbody>
