@@ -36,7 +36,7 @@ export const AUTH_KEYCLOAK_CLIENT = new InjectionToken<AuthKeycloakClient>('AUTH
   providedIn: 'root',
   factory: () => {
     const runtimeConfig = window.__VENDEYA_CONFIG__;
-    const localKeycloakUrl = `${window.location.protocol}//${window.location.hostname}:8081`;
+    const localKeycloakUrl = defaultKeycloakUrl(window.location);
     return new Keycloak({
       url: runtimeConfig?.keycloakUrl?.trim() || localKeycloakUrl,
       realm: runtimeConfig?.keycloakRealm?.trim() || 'pos-bodega',
@@ -44,6 +44,13 @@ export const AUTH_KEYCLOAK_CLIENT = new InjectionToken<AuthKeycloakClient>('AUTH
     });
   }
 });
+
+export function defaultKeycloakUrl(location: Pick<Location, 'protocol' | 'hostname' | 'origin'>): string {
+  const isLocalDevelopment = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+  return isLocalDevelopment
+    ? `${location.protocol}//${location.hostname}:8081`
+    : location.origin;
+}
 
 export function readLoginProfilePreference(cookieHeader: string): LoginProfile | null {
   const cookie = cookieHeader
@@ -81,13 +88,23 @@ export class AuthService {
   private readonly client = inject(AUTH_KEYCLOAK_CLIENT);
   private initialized = false;
   private refreshPromise?: Promise<string>;
+  secureContextRequired = false;
 
   async initialize(): Promise<void> {
-    const authenticated = await this.client.init({
-      onLoad: 'login-required',
-      pkceMethod: 'S256',
-      checkLoginIframe: false
-    });
+    let authenticated: boolean;
+    try {
+      authenticated = await this.client.init({
+        onLoad: 'login-required',
+        pkceMethod: 'S256',
+        checkLoginIframe: false
+      });
+    } catch (error) {
+      if (error instanceof Error && error.message === 'Web Crypto API is not available.') {
+        this.secureContextRequired = true;
+        return;
+      }
+      throw error;
+    }
     if (!authenticated) {
       throw new Error('Keycloak no completó la autenticación requerida.');
     }
@@ -96,10 +113,6 @@ export class AuthService {
     if (!loginProfileMatchesRole(profile, roles)) {
       const actualProfile = loginProfileForRoles(roles);
       if (actualProfile) document.cookie = loginProfilePreferenceCookie(actualProfile);
-      void this.client.logout({
-        redirectUri: `${window.location.origin}/login-profile-mismatch.html`
-      });
-      return;
     }
     this.initialized = true;
   }

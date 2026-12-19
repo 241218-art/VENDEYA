@@ -3,6 +3,7 @@ import { vi } from 'vitest';
 import {
   AUTH_KEYCLOAK_CLIENT,
   AuthService,
+  defaultKeycloakUrl,
   hasApplicationRole,
   loginProfileForRoles,
   loginProfileMatchesRole,
@@ -74,6 +75,16 @@ describe('AuthService', () => {
     await expect(service.refreshAccessToken()).rejects.toThrow('No hay una sesión activa para renovar.');
   });
 
+  it('shows a secure-context notice when Keycloak PKCE requires unavailable Web Crypto', async () => {
+    const service = TestBed.inject(AuthService);
+    client.init.mockRejectedValue(new Error('Web Crypto API is not available.'));
+
+    await service.initialize();
+
+    expect(service.secureContextRequired).toBe(true);
+    expect(await service.accessToken()).toBeUndefined();
+  });
+
   it('does not expose or refresh a token when the authenticated account has no VendeYA role', async () => {
     client.tokenParsed = { realm_access: { roles: ['UNRELATED'] } };
     client.authenticated = true;
@@ -100,18 +111,18 @@ describe('AuthService', () => {
     });
   });
 
-  it('logs out when the selected login profile does not match the realm role', async () => {
+  it('synchronizes a stale login profile instead of logging out the authenticated role', async () => {
     document.cookie = 'vendeya_login_profile=seller; path=/';
     client.tokenParsed = { realm_access: { roles: ['ADMIN'] } };
+    client.authenticated = true;
+    client.token = 'admin-token';
     const service = TestBed.inject(AuthService);
 
     await service.initialize();
 
     expect(document.cookie).toContain('vendeya_login_profile=admin');
-    expect(client.logout).toHaveBeenCalledWith({
-      redirectUri: `${window.location.origin}/login-profile-mismatch.html`
-    });
-    await expect(service.accessToken()).resolves.toBeUndefined();
+    expect(client.logout).not.toHaveBeenCalled();
+    await expect(service.accessToken()).resolves.toBe('admin-token');
   });
 
   it('shares a refresh request, handles missing refreshed tokens, and persists the actual profile on logout', async () => {
@@ -151,6 +162,21 @@ describe('hasApplicationRole', () => {
   it('recognizes the current canonical realm roles', () => {
     expect(hasApplicationRole(['ADMIN'], 'ADMIN')).toBe(true);
     expect(hasApplicationRole(['VENDEDOR'], 'VENDEDOR')).toBe(true);
+  });
+
+  describe('defaultKeycloakUrl', () => {
+    it('uses the local Keycloak development port only on local hosts', () => {
+      expect(defaultKeycloakUrl({
+        protocol: 'http:',
+        hostname: 'localhost',
+        origin: 'http://localhost:4200'
+      })).toBe('http://localhost:8081');
+      expect(defaultKeycloakUrl({
+        protocol: 'http:',
+        hostname: '57.156.62.194',
+        origin: 'http://57.156.62.194'
+      })).toBe('http://57.156.62.194');
+    });
   });
 
   describe('login profile preference', () => {
